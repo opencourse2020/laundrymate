@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Retrait{% endblock %}
+{% block page_title %}Retrait d'une commande{% endblock %}
+{% block page_icon %}<i class="bi bi-box-arrow-up"></i>{% endblock %}
+{% block body_class %}pos-mode{% endblock %}
+{% block content_class %}pos-content{% endblock %}
+{% block body_attributes %}{% if done_order %}data-auto-open-modal="done-modal"{% endif %}{% endblock %}
+
+{% block content %}
+<div class="pos-mode-bar">
+  <div class="pos-switch">
+    <a href="{% url 'pos' %}"><i class="bi bi-bag-plus"></i>Dépôt</a>
+    <a class="active" href="{% url 'pickup' %}"><i class="bi bi-box-arrow-up"></i>Retrait</a>
+    <a href="{% url 'orders' %}"><i class="bi bi-bag-check"></i>Commandes</a>
+  </div>
+  <div class="pos-help">
+    <i class="bi bi-upc-scan"></i> Recherchez puis sélectionnez la commande
+  </div>
+</div>
+
+<div class="pos-grid pos-pickup-grid">
+  <section class="pos-panel">
+    <div class="pos-panel-head">
+      <h2><i class="bi bi-search me-1"></i>Recherche</h2>
+      <span class="hint">N°, client, téléphone, reçu</span>
+    </div>
+    <div class="pos-panel-body tight">
+      <div class="pos-search">
+        <i class="bi bi-search"></i>
+        <input type="search" name="q" class="form-control form-control-sm"
+               placeholder="Scanner ou saisir le numéro / nom / téléphone..."
+               autocomplete="off" autofocus
+               hx-get="{% url 'pickup_results' %}"
+               hx-trigger="input changed delay:250ms, search"
+               hx-target="#pickup-results"
+               hx-swap="innerHTML">
+      </div>
+      <div id="pickup-results" class="mt-2">
+        {% include "pos/partials/pickup_results.html" %}
+      </div>
+    </div>
+  </section>
+
+  <section class="pos-panel">
+    <div class="pos-panel-head">
+      <h2><i class="bi bi-bag-check me-1"></i>Commande</h2>
+      <span class="hint">Vérification & encaissement</span>
+    </div>
+    <div class="pos-panel-body" id="pickup-detail">
+      {% if selected_order %}
+        {% include "pos/partials/pickup_detail.html" with order=selected_order remaining=selected_order.reste_a_payer %}
+      {% else %}
+        <div class="empty-state py-5">
+          <i class="bi bi-box-seam"></i>
+          <h3>Aucune commande sélectionnée</h3>
+          <p>Recherchez une commande ou choisissez une commande prête au retrait dans la liste.</p>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+{% if done_order %}
+<div class="modal fade" id="done-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width:32px;height:32px;background:#d1fae5;color:#047857;">
+              <i class="bi bi-check-lg"></i>
+            </span>
+            <h2 class="modal-title">Retrait validé</h2>
+          </div>
+          <div class="fs-11 text-faint mt-1">Commande {{ done_order.numero }}</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body pt-2">
+        {% include "partials/ticket.html" with order=done_order print_only=False %}
+      </div>
+      <div class="modal-footer no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimer</button>
+        <a class="btn btn-outline-secondary" href="{% url 'order_detail' done_order.pk %}">Voir la commande</a>
+        <a class="btn btn-primary" href="{% url 'pickup' %}"><i class="bi bi-search me-1"></i>Nouveau retrait</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="print-only">
+  {% include "partials/ticket.html" with order=done_order print_only=True %}
+</div>
+{% endif %}
+{% endblock %}
+

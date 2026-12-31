@@ -1,0 +1,17 @@
+{% if clients %}
+  {% for item in clients %}
+    <button type="button" class="client-result"
+            hx-post="{% url 'pos_client_select' item.pk %}"
+            hx-target="#client-panel"
+            hx-swap="innerHTML">
+      <div class="name">{{ item.display_name }}</div>
+      <div class="meta">
+        {{ item.get_type_display }}{% if item.telephone %} · {{ item.telephone }}{% endif %}
+        {% if item.numero_recu %} · reçu n° {{ item.numero_recu }}{% endif %}
+      </div>
+    </button>
+  {% endfor %}
+{% elif query %}
+  <div class="pickup-empty">Aucun client trouvé pour « {{ query }} ».</div>
+{% endif %}
+

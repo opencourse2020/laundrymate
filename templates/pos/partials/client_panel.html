@@ -1,0 +1,48 @@
+{% if client %}
+  <div class="client-card">
+    <div class="d-flex align-items-start justify-content-between gap-2">
+      <div class="min-w-0">
+        <div class="client-name text-truncate">{{ client.display_name }}</div>
+        <div class="client-meta">
+          {{ client.get_type_display }}{% if client.telephone %} · {{ client.telephone }}{% endif %}
+        </div>
+        {% if client.numero_recu %}
+          <span class="status-badge badge-emerald mt-2">Reçu n° {{ client.numero_recu }}</span>
+        {% endif %}
+      </div>
+      <button type="button" class="btn btn-sm btn-soft"
+              hx-post="{% url 'pos_client_clear' %}"
+              hx-target="#client-panel"
+              hx-swap="innerHTML"
+              title="Changer de client">
+        <i class="bi bi-arrow-repeat"></i>
+      </button>
+    </div>
+  </div>
+{% else %}
+  <div class="pos-search">
+    <i class="bi bi-search"></i>
+    <input type="search" name="q" class="form-control form-control-sm" placeholder="Nom, téléphone, reçu..."
+           autocomplete="off"
+           hx-get="{% url 'pos_client_search' %}"
+           hx-trigger="input changed delay:250ms, search"
+           hx-target="#client-results"
+           hx-swap="innerHTML">
+  </div>
+  <div id="client-results" class="client-results"></div>
+  <div class="client-actions">
+    <button type="button" class="btn btn-sm btn-secondary"
+            hx-post="{% url 'pos_client_walkin' %}"
+            hx-target="#client-panel"
+            hx-swap="innerHTML">
+      <i class="bi bi-person-walking"></i> Passage
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#new-client-modal">
+      <i class="bi bi-person-plus"></i> Nouveau
+    </button>
+  </div>
+{% endif %}
+{% if oob_checkout %}
+  {% include "pos/partials/checkout_control.html" with oob=True %}
+{% endif %}
+

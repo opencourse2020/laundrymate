@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# Django
+.env
+db.sqlite3
+staticfiles/
+media/
+
+# Local PostgreSQL cluster created by scripts/setup.ps1
+.pgdata/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local analysis material
+_source/
+laundry-acl-reports/
+.tmp/
+.wheels/
+.playwright-tmp/
+pip-*/
+get-pip.py

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Commande {{ order.numero }}{% endblock %}
+{% block page_title %}Commande {{ order.numero }}{% endblock %}
+{% block page_icon %}<i class="bi bi-bag-check"></i>{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="fs-11 text-slate-500" href="{% url 'orders' %}"><i class="bi bi-arrow-left me-1"></i>Toutes les commandes</a>
+</div>
+<div id="order-detail">
+  {% include "orders/_detail.html" %}
+</div>
+{% endblock %}
+

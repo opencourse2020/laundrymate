@@ -1,0 +1,50 @@
+{% load static ui %}
+<div class="{% if print_only %}ticket-print{% else %}ticket-preview{% endif %}">
+  <div class="ticket-brand">
+    <img src="{% static 'img/logo.png' %}" alt="{{ site_name }}">
+    <div class="name">{{ site_name|upper }}</div>
+    <div class="tagline">{{ site_tagline }}</div>
+  </div>
+  <div class="ticket-dashed"></div>
+  <div class="ticket-row"><span>N° commande</span><span class="bold">{{ order.numero }}</span></div>
+  <div class="ticket-row"><span>Date dépôt</span><span>{{ order.date_depot|date:"d/m/Y H:i" }}</span></div>
+  <div class="ticket-row"><span>Retrait prévu</span><span>{{ order.date_retrait_prevue|date:"d/m/Y H:i" }}</span></div>
+  {% if order.urgence %}<div class="ticket-urgent">URGENT</div>{% endif %}
+  <div class="ticket-dashed"></div>
+  <div><span class="bold">Client</span></div>
+  <div>{{ order.client.display_name }}</div>
+  {% if order.client.telephone %}<div>{{ order.client.telephone }}</div>{% endif %}
+  {% if order.client.numero_recu %}<div class="bold">Reçu n° {{ order.client.numero_recu }}</div>{% endif %}
+  <div class="ticket-dashed"></div>
+  {% for line in order.lignes.all %}
+    <div class="ticket-line">
+      <div class="ticket-line-name">
+        <span class="left">
+          {{ line.quantite }}x {{ line.article.nom }}{% if line.article_option_nom %} ({{ line.article_option_nom }}){% endif %}
+          ({{ line.prestation.nom }}){% if line.couleur %} - {{ line.couleur }}{% endif %}
+        </span>
+        <span>{{ line.total|money }}</span>
+      </div>
+      {% if line.reserves %}<div class="ticket-reserve">Réserves : {{ line.reserves }}</div>{% endif %}
+    </div>
+  {% endfor %}
+  <div class="ticket-dashed"></div>
+  <div class="ticket-row"><span>Sous-total</span><span>{{ order|sous_total|money }}</span></div>
+  {% if order.remise %}
+    <div class="ticket-row"><span>Remise</span><span>-{{ order.remise|money }}</span></div>
+  {% endif %}
+  <div class="ticket-total"><span>TOTAL</span><span>{{ order.montant_total|money }}</span></div>
+  <div class="ticket-row"><span>Payé</span><span>{{ order.montant_paye|money }}</span></div>
+  <div class="ticket-row bold"><span>Reste à payer</span><span>{{ order.reste_a_payer|money }}</span></div>
+  <div class="ticket-dashed"></div>
+  <div class="ticket-foot">
+    <div>Statut : {{ order.get_statut_display }}</div>
+    <div class="mt-1">Merci de votre confiance</div>
+    <div>Conservez ce ticket pour le retrait</div>
+  </div>
+  <div class="text-center">
+    {% qr_svg order %}
+    <div class="ticket-foot">Scannez pour suivre votre commande</div>
+  </div>
+</div>
+

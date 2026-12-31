@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block page_title %}Clients{% endblock %}
+{% block page_icon %}<i class="bi bi-people"></i>{% endblock %}
+{% block body_attributes %}{% if open_create_modal %}data-auto-open-modal="client-create-modal"{% endif %}{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Clients</h1>
+    <p>Fiches clients, coordonnées et historique des commandes.</p>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#client-create-modal">
+    <i class="bi bi-person-plus me-1"></i>Nouveau client
+  </button>
+</div>
+
+<form class="filter-bar" method="get" action="{% url 'clients' %}">
+  <div class="search-field pos-search">
+    <i class="bi bi-search"></i>
+    <input id="clients-search" name="q" type="search" class="form-control form-control-sm" value="{{ query }}"
+           placeholder="Nom, téléphone, e-mail, reçu..."
+           hx-get="{% url 'clients' %}"
+           hx-trigger="keyup changed delay:350ms, search"
+           hx-target="#clients-list"
+           hx-push-url="true">
+  </div>
+  <button type="submit" class="btn btn-soft btn-sm"><i class="bi bi-search me-1"></i>Rechercher</button>
+</form>
+
+<div id="clients-list">
+  {% include "clients/_list.html" %}
+</div>
+
+<div class="modal fade" id="client-create-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-person-plus me-1 text-teal"></i>Nouveau client</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'client_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          {% include "clients/_form_fields.html" with form=create_form %}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Créer le client</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

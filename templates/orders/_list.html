@@ -1,0 +1,80 @@
+{% load ui %}
+<div class="d-flex align-items-center justify-content-between mb-2">
+  <span class="fs-11 text-faint">{{ result_count }} commande{% if result_count != 1 %}s{% endif %}</span>
+  {% if query or statut or retard %}
+    <a class="fs-11" href="{% url 'orders' %}"><i class="bi bi-x-circle me-1"></i>Réinitialiser les filtres</a>
+  {% endif %}
+</div>
+{% if orders %}
+  <div class="card overflow-hidden">
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>N°</th>
+            <th>Client</th>
+            <th>Dépôt</th>
+            <th>Retrait prévu</th>
+            <th>Statut</th>
+            <th class="text-end">Total</th>
+            <th class="text-end">Reste</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <td>
+                <a class="title-mono fs-12 d-inline-flex align-items-center gap-1" href="{% url 'order_detail' order.pk %}">
+                  {% if order.urgence %}<i class="bi bi-fire text-amber" title="Urgent"></i>{% endif %}
+                  {{ order.numero }}
+                </a>
+              </td>
+              <td>
+                <a class="text-dark" href="{% url 'client_detail' order.client_id %}">{{ order.client.display_name }}</a>
+                {% if order.client.telephone %}<div class="fs-10 text-faint">{{ order.client.telephone }}</div>{% endif %}
+              </td>
+              <td class="text-slate-500 fs-11">{{ order.date_depot|date:"d/m/Y H:i" }}</td>
+              <td class="text-slate-500 fs-11">
+                {{ order.date_retrait_prevue|date:"d/m/Y H:i" }}
+                {% if order.est_en_retard %}<i class="bi bi-exclamation-triangle text-rose ms-1"></i>{% endif %}
+              </td>
+              <td>
+                <span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span>
+              </td>
+              <td class="text-end fw-700">{{ order.montant_total|money }}</td>
+              <td class="text-end">
+                {% if order.reste_a_payer > 0 %}
+                  <span class="text-rose fw-700">{{ order.reste_a_payer|money }}</span>
+                {% else %}
+                  <span class="text-emerald">Payé</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a class="btn btn-icon" href="{% url 'order_detail' order.pk %}" title="Voir la commande">
+                  <i class="bi bi-eye"></i>
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-bag"></i>
+      <h3>Aucune commande</h3>
+      <p>
+        {% if query or statut or retard %}
+          Aucune commande ne correspond à ces filtres.
+        {% else %}
+          Les commandes apparaîtront ici après un dépôt.
+        {% endif %}
+      </p>
+      <a class="btn btn-primary btn-sm mt-3" href="{% url 'pos' %}">Créer un dépôt</a>
+    </div>
+  </div>
+{% endif %}
+

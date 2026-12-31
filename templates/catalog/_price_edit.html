@@ -1,0 +1,20 @@
+<form class="price-edit-form"
+      hx-post="{% url 'catalog_price_cell' %}"
+      hx-target="closest td"
+      hx-swap="innerHTML">
+  <input type="hidden" name="article" value="{{ article.pk }}">
+  <input type="hidden" name="prestation" value="{{ prestation.pk }}">
+  <input class="price-cell-input" type="number" name="prix" step="0.01" min="0"
+         value="{{ form.prix.value|default:'' }}" placeholder="0,00" autofocus
+         aria-label="Prix {{ article.nom }} {{ prestation.nom }}"
+         data-cancel-url="{% url 'catalog_price_cell' %}?article={{ article.pk }}&prestation={{ prestation.pk }}&edit=0">
+  <button type="submit" class="save" title="Enregistrer"><i class="bi bi-check2"></i></button>
+  <button type="button" title="Annuler"
+          hx-get="{% url 'catalog_price_cell' %}?article={{ article.pk }}&prestation={{ prestation.pk }}&edit=0"
+          hx-target="closest td"
+          hx-swap="innerHTML">
+    <i class="bi bi-x"></i>
+  </button>
+</form>
+{% if error %}<div class="field-error">{{ error }}</div>{% endif %}
+

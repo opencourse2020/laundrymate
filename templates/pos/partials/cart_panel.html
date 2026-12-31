@@ -1,0 +1,148 @@
+{% load ui %}
+<div class="pos-panel-head">
+  <h2><i class="bi bi-basket2 me-1"></i>Panier <span class="hint ms-1">{{ line_count }} article{% if line_count != 1 %}s{% endif %}</span></h2>
+  {% if has_cart %}
+    <button type="button" class="btn-icon danger"
+            hx-post="{% url 'pos_cart_clear' %}"
+            hx-target="#cart-panel"
+            hx-swap="innerHTML"
+            hx-confirm="Vider tout le panier ?"
+            title="Vider le panier">
+      <i class="bi bi-trash3"></i>
+    </button>
+  {% endif %}
+</div>
+<div class="pos-panel-body tight">
+  {% if cart_error %}
+    <div class="alert alert-warning py-2 px-2 fs-11 mb-2">
+      <i class="bi bi-exclamation-triangle me-1"></i>{{ cart_error }}
+    </div>
+  {% endif %}
+  {% if has_cart %}
+    <div class="cart-lines">
+      {% for line in lines %}
+        <div class="cart-line">
+          <div class="cart-line-head">
+            <div class="min-w-0">
+              <div class="cart-line-title">{{ line.article.nom }}</div>
+              {% if line.option %}<div class="cart-line-sub">{{ line.option.nom }}</div>{% endif %}
+            </div>
+            <button type="button" class="btn-icon danger flex-shrink-0"
+                    hx-post="{% url 'pos_line_remove' line.key %}"
+                    hx-target="#cart-panel"
+                    hx-swap="innerHTML"
+                    title="Retirer {{ line.article.nom }}">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+          <div class="cart-line-controls">
+            <form class="cart-service-form"
+                  hx-post="{% url 'pos_line_update' line.key %}"
+                  hx-trigger="change"
+                  hx-target="#cart-panel"
+                  hx-swap="innerHTML">
+              <input type="hidden" name="field" value="service">
+              <select name="prestation_id" class="form-select form-select-sm cart-service">
+                {% for prestation in prestations %}
+                  <option value="{{ prestation.pk }}" {% if prestation.pk == line.prestation.pk %}selected{% endif %}>{{ prestation.nom }}</option>
+                {% endfor %}
+              </select>
+            </form>
+            <form class="cart-qty-form"
+                  hx-post="{% url 'pos_line_update' line.key %}"
+                  hx-trigger="change"
+                  hx-target="#cart-panel"
+                  hx-swap="innerHTML">
+              <input type="hidden" name="field" value="quantity">
+              <input name="quantite" type="number" min="1" max="999" value="{{ line.quantite }}"
+                     class="form-control form-control-sm cart-qty" aria-label="Quantité">
+            </form>
+            <div class="cart-line-price">
+              {{ line.total|money }}
+              <small>{{ line.prix|money }} / unité</small>
+            </div>
+          </div>
+          <details class="line-extra">
+            <summary>
+              Couleurs {{ line.color_count }}/{{ line.quantite }}{% if line.color_text %} · {{ line.color_text }}{% endif %}{% if line.reserves %} · Réserves{% endif %}
+            </summary>
+            <div class="line-extra-body">
+              <form class="color-form" data-max="{{ line.quantite }}"
+                    hx-post="{% url 'pos_line_update' line.key %}"
+                    hx-target="#cart-panel"
+                    hx-swap="innerHTML">
+                <input type="hidden" name="field" value="details">
+                {% if line.options %}
+                  <label class="form-label">Modèle</label>
+                  <select name="option_id" class="form-select form-select-sm mb-2">
+                    <option value="">Sans option</option>
+                    {% for option in line.options %}
+                      <option value="{{ option.pk }}" {% if line.option.pk == option.pk %}selected{% endif %}>{{ option.nom }}</option>
+                    {% endfor %}
+                  </select>
+                {% endif %}
+                <div class="color-grid">
+                  {% for color in standard_colors %}
+                    <label class="swatch-label{% if color.light %} swatch-light{% endif %}" title="{{ color.nom }}">
+                      <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
+                             {% if color.nom in line.couleurs %}checked{% endif %}>
+                      <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+                    </label>
+                  {% endfor %}
+                  {% for color in custom_colors %}
+                    <label class="swatch-label{% if color.hex == '#FFFFFF' or color.hex == '#FACC15' or color.hex == '#F472B6' or color.hex == '#93C5FD' or color.hex == '#E8DCC8' %} swatch-light{% endif %}" title="{{ color.nom }}">
+                      <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
+                             {% if color.nom in line.couleurs %}checked{% endif %}>
+                      <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+                    </label>
+                  {% endfor %}
+                </div>
+                <div class="color-counter fs-10 text-faint mt-1">
+                  {% if line.couleurs %}{{ line.color_count }}/{{ line.quantite }} couleur{% if line.color_count > 1 %}s{% endif %} : {{ line.color_text }}{% else %}Jusqu'à {{ line.quantite }} couleur{% if line.quantite > 1 %}s{% endif %}{% endif %}
+                </div>
+                <input type="text" name="reserves" maxlength="255" class="form-control form-control-sm reserve-input"
+                       value="{{ line.reserves }}" placeholder="Réserves (tache, bouton...)">
+                <div class="line-extra-actions">
+                  <button type="submit" class="btn btn-soft btn-sm">
+                    <i class="bi bi-check2 me-1"></i>Appliquer
+                  </button>
+                </div>
+              </form>
+            </div>
+          </details>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-soft">
+      <i class="bi bi-basket"></i>
+      <p>Cliquez sur un article pour l'ajouter au panier.</p>
+    </div>
+  {% endif %}
+</div>
+<div class="pos-panel-footer">
+  {% if has_cart %}
+    <div class="totals-box">
+      <div class="total-row">
+        <span>Sous-total</span>
+        <span>{{ subtotal|money }}</span>
+      </div>
+      <div class="total-row">
+        <span>Remise</span>
+        <input type="number" id="pos-remise" name="remise" form="pos-checkout-form"
+               value="{{ remise|stringformat:'.2f' }}" min="0" step="0.01"
+               class="form-control form-control-sm"
+               hx-post="{% url 'pos_cart_discount' %}"
+               hx-trigger="change"
+               hx-target="#cart-panel"
+               hx-swap="innerHTML"
+               aria-label="Remise">
+      </div>
+      <div class="total-row grand">
+        <span>Total</span>
+        <span class="value">{{ total|money }}</span>
+      </div>
+    </div>
+  {% endif %}
+  {% include "pos/partials/checkout_control.html" %}
+</div>

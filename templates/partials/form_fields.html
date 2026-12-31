@@ -1,0 +1,9 @@
+{% for field in form %}
+  <div class="mb-3">
+    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+    {{ field }}
+    {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  </div>
+{% endfor %}
+{% for error in form.non_field_errors %}<div class="field-error mb-2">{{ error }}</div>{% endfor %}
+

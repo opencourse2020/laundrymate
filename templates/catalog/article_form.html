@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if article %}Modifier {{ article.nom }}{% else %}Nouvel article{% endif %}{% endblock %}
+{% block page_title %}{% if article %}Modifier {{ article.nom }}{% else %}Nouvel article{% endif %}{% endblock %}
+{% block page_icon %}<i class="bi bi-shirt"></i>{% endblock %}
+{% block body_attributes %}{% if open_option_form %}data-auto-open-modal="option-modal"{% endif %}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="fs-11 text-slate-500" href="{% url 'catalog' %}?tab=articles"><i class="bi bi-arrow-left me-1"></i>Retour aux articles</a>
+</div>
+
+<div class="page-heading">
+  <div>
+    <h1>{% if article %}Modifier l'article{% else %}Nouvel article{% endif %}</h1>
+    <p>La photo, les prix par prestation et les options (manches, coupe...) sont configurables ici.</p>
+  </div>
+  {% if article %}
+    <form method="post" action="{% url 'article_delete' article.pk %}" onsubmit="return confirm('Supprimer l\'article {{ article.nom|escapejs }} ?');">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger-soft btn-sm"><i class="bi bi-trash3 me-1"></i>Supprimer l'article</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="article-form-grid">
+  <form method="post" enctype="multipart/form-data" class="card">
+    {% csrf_token %}
+    <input type="hidden" name="form_action" value="save_article">
+    <div class="card-body">
+      {% for error in form.non_field_errors %}<div class="alert alert-danger py-2 px-3 fs-11">{{ error }}</div>{% endfor %}
+      <div class="row g-3">
+        <div class="col-md-7">
+          <label class="form-label" for="{{ form.nom.id_for_label }}">Nom de l'article *</label>
+          {{ form.nom }}
+          {% for error in form.nom.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+          {{ form.description }}
+          {% for error in form.description.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        </div>
+      </div>
+
+      <div class="row g-3 mt-0">
+        <div class="col-md-5">
+          <label class="form-label" for="{{ form.photo.id_for_label }}">Photo</label>
+          {% if article.image %}
+            <div class="photo-preview mb-2">
+              <img src="{{ article.image }}" alt="{{ article.nom }}">
+            </div>
+          {% endif %}
+          {{ form.photo }}
+          <div class="fs-10 text-faint mt-1">JPEG, PNG ou WebP · 5 Mo maximum.</div>
+          {% for error in form.photo.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          {% if article.image %}
+            <label class="d-flex align-items-center gap-2 fs-11 mt-2">
+              {{ form.remove_photo }}
+              <span>Retirer la photo actuelle</span>
+            </label>
+          {% endif %}
+        </div>
+        <div class="col-md-7">
+          <div class="section-title mb-2">Prix par prestation</div>
+          {% if form.price_fields %}
+            <div class="compact-list">
+              {% for prestation, field in form.price_fields %}
+                <div class="d-flex align-items-center gap-2">
+                  <label class="flex-grow-1 fs-12 text-slate-500" for="{{ field.id_for_label }}">{{ prestation.nom }}</label>
+                  {{ field }}
+                  <span class="fs-10 text-faint">MAD</span>
+                </div>
+                {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+              {% endfor %}
+            </div>
+            <div class="fs-10 text-faint mt-2">Laissez vide les prestations non proposées pour cet article.</div>
+          {% else %}
+            <div class="empty-soft"><p>Aucune prestation. <a href="{% url 'catalog' %}?tab=prestations">Créez une prestation</a> pour saisir les prix.</p></div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="card-footer bg-transparent d-flex justify-content-end gap-2">
+      <a class="btn btn-outline-secondary" href="{% url 'catalog' %}?tab=articles">Annuler</a>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{% if article %}Enregistrer les modifications{% else %}Créer l'article{% endif %}</button>
+    </div>
+  </form>
+
+  <div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <span><i class="bi bi-layers me-1 text-teal"></i>Options</span>
+      {% if article %}
+        <button type="button" class="btn btn-sm btn-soft" data-bs-toggle="modal" data-bs-target="#option-modal">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if article %}
+        {% if article.options.all %}
+          {% for option in article.options.all %}
+            <div class="option-row">
+              <span class="option-image">
+                {% if option.image %}<img src="{{ option.image }}" alt="{{ option.nom }}">{% else %}<i class="bi bi-image"></i>{% endif %}
+              </span>
+              <span class="option-name">
+                {{ option.nom }}
+                {% if option.description %}<span class="option-desc d-block">{{ option.description }}</span>{% endif %}
+              </span>
+              <form method="post" action="{% url 'article_edit' article.pk %}" class="inline-form"
+                    onsubmit="return confirm('Supprimer l\'option {{ option.nom|escapejs }} ?');">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="delete_option">
+                <input type="hidden" name="option_id" value="{{ option.pk }}">
+                <button type="submit" class="btn btn-icon danger" title="Supprimer l'option"><i class="bi bi-trash3"></i></button>
+              </form>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-soft mb-3">
+            <i class="bi bi-layers"></i>
+            <p>Aucune option. Ajoutez des variantes comme « Manches longues » ou « Manches courtes ».</p>
+          </div>
+        {% endif %}
+        <button type="button" class="btn btn-soft w-100 mt-2" data-bs-toggle="modal" data-bs-target="#option-modal">
+          <i class="bi bi-plus-lg me-1"></i>Ajouter une option
+        </button>
+      {% else %}
+        <div class="empty-soft">
+          <i class="bi bi-save"></i>
+          <p>Enregistrez d'abord l'article pour pouvoir ajouter des options.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if article %}
+<div class="modal fade" id="option-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-layers me-1 text-teal"></i>Nouvelle option</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" enctype="multipart/form-data" action="{% url 'article_edit' article.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_action" value="add_option">
+        <div class="modal-body">
+          {% if option_error %}<div class="alert alert-danger py-2 px-3 fs-11">{{ option_error }}</div>{% endif %}
+          {% include "partials/form_fields.html" with form=option_form %}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Ajouter l'option</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+

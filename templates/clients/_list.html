@@ -1,0 +1,38 @@
+<div class="d-flex align-items-center justify-content-between mb-2">
+  <span class="fs-11 text-faint">{{ clients|length }} client{% if clients|length != 1 %}s{% endif %}</span>
+  {% if query %}<a class="fs-11" href="{% url 'clients' %}"><i class="bi bi-x-circle me-1"></i>Effacer la recherche</a>{% endif %}
+</div>
+{% if clients %}
+  <div class="client-grid">
+    {% for client in clients %}
+      <a class="client-tile" href="{% url 'client_detail' client.pk %}">
+        <div class="d-flex align-items-start justify-content-between gap-2">
+          <div class="min-w-0">
+            <div class="name">{{ client.display_name }}</div>
+            <span class="status-badge {{ client.type_css }} mt-1">{{ client.get_type_display }}</span>
+          </div>
+          {% if client.numero_recu %}<span class="status-badge badge-emerald">Reçu {{ client.numero_recu }}</span>{% endif %}
+        </div>
+        <div class="lines">
+          <div><i class="bi bi-telephone"></i> {{ client.telephone|default:"Téléphone non renseigné" }}</div>
+          {% if client.email %}<div><i class="bi bi-envelope"></i> {{ client.email }}</div>{% endif %}
+          {% if client.adresse %}<div><i class="bi bi-geo-alt"></i> {{ client.adresse }}</div>{% endif %}
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <i class="bi bi-people"></i>
+      <h3>Aucun client</h3>
+      <p>{% if query %}Aucun client ne correspond à « {{ query }} ».{% else %}Créez votre premier client pour commencer à enregistrer des dépôts.{% endif %}</p>
+      {% if not query %}
+        <button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#client-create-modal">
+          <i class="bi bi-person-plus me-1"></i>Créer un client
+        </button>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+

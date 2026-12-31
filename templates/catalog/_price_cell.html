@@ -1,0 +1,9 @@
+{% load ui %}
+<button type="button"
+        class="price-btn {% if has_price %}defined{% else %}empty{% endif %}"
+        hx-get="{% url 'catalog_price_cell' %}?article={{ article.pk }}&prestation={{ prestation.pk }}"
+        hx-target="closest td"
+        title="{% if has_price %}Modifier le prix{% else %}Définir un prix{% endif %}">
+  {% if has_price %}{{ price|money }}{% else %}—{% endif %}
+</button>
+

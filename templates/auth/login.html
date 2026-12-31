@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Connexion{% endblock %}
+{% block body_class %}login-body{% endblock %}
+{% block shell %}
+<main class="login-page">
+  <div class="login-card">
+    <div class="login-brand">
+      <img src="{% static 'img/logo.png' %}" alt="{{ site_name }}">
+      <h1>{{ site_name }}</h1>
+      <p>{{ site_tagline }} · {{ app_name }}</p>
+    </div>
+    <section class="login-panel">
+      <h2>Connexion</h2>
+      <p class="sub">Accès réservé à l'équipe du pressing.</p>
+      {% if form.non_field_errors %}
+        <ul class="form-error-list">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="mb-3">
+          <label for="id_username" class="form-label">Identifiant</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-person"></i></span>
+            <input id="id_username" name="username" type="text" class="form-control" value="{{ form.username.value|default:'' }}" autocomplete="username" autofocus required>
+          </div>
+          {% for error in form.username.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="mb-4">
+          <label for="id_password" class="form-label">Mot de passe</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-lock"></i></span>
+            <input id="id_password" name="password" type="password" class="form-control" autocomplete="current-password" required>
+          </div>
+          {% for error in form.password.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary w-100 btn-lg">
+          <i class="bi bi-box-arrow-in-right me-1"></i> Se connecter
+        </button>
+      </form>
+    </section>
+    <div class="login-footer">{{ site_name }} · Gestion de pressing locale</div>
+  </div>
+</main>
+{% endblock %}
+

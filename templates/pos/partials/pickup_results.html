@@ -1,0 +1,34 @@
+{% load ui %}
+<div class="d-flex align-items-center justify-content-between mb-2">
+  <span class="fs-11 fw-700 text-slate-500 text-uppercase" style="letter-spacing:.05em;">{{ result_title }}</span>
+  <span class="fs-10 text-faint">{{ results|length }} commande{% if results|length != 1 %}s{% endif %}</span>
+</div>
+{% if results %}
+  <div class="pickup-results">
+    {% for item in results %}
+      <button type="button" class="pickup-result"
+              hx-get="{% url 'pickup_detail' item.pk %}"
+              hx-target="#pickup-detail"
+              hx-swap="innerHTML">
+        <div class="top">
+          <span class="numero">{{ item.numero }}</span>
+          <span class="status-badge {{ item.statut_css }}">{{ item.get_statut_display }}</span>
+          {% if item.urgence %}<span class="status-badge badge-orange"><i class="bi bi-fire"></i> Urgent</span>{% endif %}
+          {% if item.est_en_retard %}<span class="status-badge badge-rose">En retard</span>{% endif %}
+          <span class="amount">{{ item.reste_a_payer|money }}</span>
+        </div>
+        <div class="client">
+          {{ item.client.display_name }}{% if item.client.telephone %} · {{ item.client.telephone }}{% endif %}
+        </div>
+        <div class="client fs-10 text-faint">
+          Retrait prévu : {{ item.date_retrait_prevue|date:"d/m/Y H:i" }}
+        </div>
+      </button>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="pickup-empty">
+    {% if query %}Aucune commande trouvée pour « {{ query }} ».
+    {% else %}Aucune commande prête au retrait pour le moment.{% endif %}
+  </div>
+{% endif %}

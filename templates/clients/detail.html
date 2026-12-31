@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}{{ client.display_name }}{% endblock %}
+{% block page_title %}{{ client.display_name }}{% endblock %}
+{% block page_icon %}<i class="bi bi-person"></i>{% endblock %}
+{% block body_attributes %}{% if open_edit_modal %}data-auto-open-modal="client-edit-modal"{% endif %}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a class="fs-11 text-slate-500" href="{% url 'clients' %}"><i class="bi bi-arrow-left me-1"></i>Tous les clients</a>
+</div>
+
+<div class="page-heading">
+  <div>
+    <h1>{{ client.display_name }}</h1>
+    <p>
+      {{ client.get_type_display }}
+      {% if client.numero_recu %} · reçu n° {{ client.numero_recu }}{% endif %}
+      · Client depuis le {{ client.created_at|date:"d/m/Y" }}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#client-edit-modal">
+      <i class="bi bi-pencil me-1"></i>Modifier
+    </button>
+    <a class="btn btn-primary btn-sm" href="{% url 'pos' %}"><i class="bi bi-plus-lg me-1"></i>Nouveau dépôt</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-person-vcard me-1 text-teal"></i>Coordonnées</div>
+      <div class="card-body">
+        <div class="d-flex flex-column gap-2 fs-12">
+          <div><i class="bi bi-telephone me-2 text-faint"></i>{{ client.telephone|default:"Non renseigné" }}</div>
+          <div><i class="bi bi-envelope me-2 text-faint"></i>{{ client.email|default:"Non renseigné" }}</div>
+          <div><i class="bi bi-geo-alt me-2 text-faint"></i>{{ client.adresse|default:"Non renseignée" }}</div>
+        </div>
+        {% if client.notes %}
+          <div class="divider"></div>
+          <div class="fs-11 text-slate-500"><strong>Notes :</strong> {{ client.notes }}</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="client-stats">
+      <div class="client-stat teal">
+        <div class="label">Total réglé</div>
+        <div class="value">{{ total_paid|money }}</div>
+      </div>
+      <div class="client-stat rose">
+        <div class="label">Impayés</div>
+        <div class="value">{{ outstanding|money }}</div>
+      </div>
+      <div class="client-stat slate">
+        <div class="label">Commandes</div>
+        <div class="value">{{ order_count }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-clock-history me-1 text-teal"></i>Historique des commandes</span>
+        <span class="text-faint fs-11 fw-normal">{{ order_count }} commande{% if order_count != 1 %}s{% endif %}</span>
+      </div>
+      {% if orders %}
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead>
+              <tr>
+                <th>N°</th>
+                <th>Dépôt</th>
+                <th>Retrait prévu</th>
+                <th>Statut</th>
+                <th class="text-end">Total</th>
+                <th class="text-end">Reste</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for order in orders %}
+                <tr>
+                  <td><a class="title-mono fs-12" href="{% url 'order_detail' order.pk %}">{{ order.numero }}</a></td>
+                  <td class="fs-11 text-slate-500">{{ order.date_depot|date:"d/m/Y" }}</td>
+                  <td class="fs-11 text-slate-500">{{ order.date_retrait_prevue|date:"d/m/Y" }}</td>
+                  <td><span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span></td>
+                  <td class="text-end fw-700">{{ order.montant_total|money }}</td>
+                  <td class="text-end">
+                    {% if order.reste_a_payer > 0 %}<span class="text-rose fw-700">{{ order.reste_a_payer|money }}</span>{% else %}<span class="text-emerald">Payé</span>{% endif %}
+                  </td>
+                  <td class="text-end"><a class="btn btn-icon" href="{% url 'order_detail' order.pk %}"><i class="bi bi-chevron-right"></i></a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state py-5">
+          <i class="bi bi-bag"></i>
+          <h3>Aucune commande</h3>
+          <p>Ce client n'a pas encore de dépôt.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="client-edit-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-pencil me-1 text-teal"></i>Modifier le client</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'client_edit' client.pk %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          {% include "clients/_form_fields.html" with form=edit_form %}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

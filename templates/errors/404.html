@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Page introuvable{% endblock %}
+{% block page_title %}Page introuvable{% endblock %}
+{% block content %}
+<div class="empty-state">
+  <i class="bi bi-compass"></i>
+  <h1>Cette page n'existe pas</h1>
+  <p>Le lien est peut-être incomplet ou la commande n'est plus disponible.</p>
+  <a class="btn btn-primary mt-3" href="{% url 'pos' %}">Retour au point de vente</a>
+</div>
+{% endblock %}
+

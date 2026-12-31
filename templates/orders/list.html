@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Commandes{% endblock %}
+{% block page_title %}Commandes{% endblock %}
+{% block page_icon %}<i class="bi bi-bag-check"></i>{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Commandes & production</h1>
+    <p>Retrouvez les dépôts, suivez l'avancement des articles et encaissez les soldes.</p>
+  </div>
+  <a class="btn btn-primary btn-sm" href="{% url 'pos' %}"><i class="bi bi-plus-lg me-1"></i>Nouveau dépôt</a>
+</div>
+
+<form class="filter-bar" method="get" action="{% url 'orders' %}">
+  <div class="search-field pos-search">
+    <i class="bi bi-search"></i>
+    <input id="orders-q" name="q" type="search" class="form-control form-control-sm" value="{{ query }}"
+           placeholder="N°, nom, téléphone, reçu..."
+           hx-get="{% url 'orders' %}"
+           hx-trigger="keyup changed delay:350ms, search"
+           hx-target="#orders-results"
+           hx-push-url="true"
+           hx-include="#orders-status, #orders-late">
+  </div>
+  <select id="orders-status" name="statut" class="form-select form-select-sm" aria-label="Filtrer par statut"
+          hx-get="{% url 'orders' %}"
+          hx-trigger="change"
+          hx-target="#orders-results"
+          hx-push-url="true"
+          hx-include="#orders-q, #orders-late">
+    <option value="">Tous les statuts</option>
+    {% for value, label in statuts %}
+      <option value="{{ value }}" {% if value == statut %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label class="d-flex align-items-center gap-2 fs-11 text-slate-500 px-1">
+    <input id="orders-late" type="checkbox" name="retard" value="1" class="form-check-input mt-0" {% if retard %}checked{% endif %}
+           hx-get="{% url 'orders' %}"
+           hx-trigger="change"
+           hx-target="#orders-results"
+           hx-push-url="true"
+           hx-include="#orders-q, #orders-status">
+    En retard
+  </label>
+  <button type="submit" class="btn btn-soft btn-sm"><i class="bi bi-funnel me-1"></i>Filtrer</button>
+</form>
+
+<div id="orders-results">
+  {% include "orders/_list.html" %}
+</div>
+{% endblock %}
+

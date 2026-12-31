@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Point de vente{% endblock %}
+{% block page_title %}Point de vente{% endblock %}
+{% block page_icon %}<i class="bi bi-shop-window"></i>{% endblock %}
+{% block body_class %}pos-mode{% endblock %}
+{% block content_class %}pos-content{% endblock %}
+{% block body_attributes %}{% if open_checkout_modal %}data-auto-open-modal="checkout-modal"{% elif done_order %}data-auto-open-modal="done-modal"{% endif %}{% endblock %}
+
+{% block content %}
+<div class="pos-mode-bar">
+  <div class="pos-switch">
+    <a class="active" href="{% url 'pos' %}"><i class="bi bi-bag-plus"></i>Dépôt</a>
+    <a href="{% url 'pickup' %}"><i class="bi bi-box-arrow-up"></i>Retrait</a>
+    <a href="{% url 'orders' %}"><i class="bi bi-bag-check"></i>Commandes</a>
+  </div>
+  <div class="pos-help">
+    {% if active_cash_session %}
+      <span class="status-badge badge-emerald"><span class="dot"></span> Caisse ouverte</span>
+    {% else %}
+      <a href="{% url 'cash' %}" class="status-badge badge-amber"><i class="bi bi-wallet2"></i> Caisse fermée</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="pos-grid">
+  <section class="pos-panel client-panel">
+    <div class="pos-panel-head">
+      <h2><i class="bi bi-person me-1"></i>Client</h2>
+      <span class="hint">Requis</span>
+    </div>
+    <div class="pos-panel-body tight">
+      <div id="client-panel">
+        {% include "pos/partials/client_panel.html" %}
+      </div>
+      <div class="pos-meta-block">
+        <div class="pos-meta-grid">
+          <div>
+            <label class="form-label" for="pos-retrait-date">Retrait</label>
+            {{ form.retrait_date }}
+            {% for error in form.retrait_date.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div>
+            <label class="form-label" for="pos-retrait-heure">Heure</label>
+            {{ form.retrait_heure }}
+            {% for error in form.retrait_heure.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <label class="pos-urgent" for="pos-urgence">
+          {{ form.urgence }}
+          <span><i class="bi bi-fire me-1"></i>Commande urgente</span>
+        </label>
+        <label class="form-label pos-notes-label" for="pos-notes">Notes</label>
+        {{ form.notes }}
+      </div>
+    </div>
+  </section>
+
+  <section class="pos-panel picker-panel">
+    <div class="pos-panel-head">
+      <h2><i class="bi bi-grid me-1"></i>Articles</h2>
+      <span class="hint">{{ articles|length }} disponible{% if articles|length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="pos-panel-body tight">
+      <div class="picker-tools">
+        <div class="picker-row">
+          <div class="pos-search">
+            <i class="bi bi-search"></i>
+            <input id="article-search" type="search" class="form-control form-control-sm"
+                   placeholder="Filtrer les articles..." autocomplete="off">
+          </div>
+        </div>
+        {% if articles and prestations %}
+          <div class="picker-service">
+            <label for="pos-service"><i class="bi bi-stars me-1"></i>Prestation</label>
+            <select id="pos-service" name="prestation_id" class="form-select form-select-sm">
+              {% for prestation in prestations %}
+                <option value="{{ prestation.pk }}" {% if prestation.pk == selected_service.pk %}selected{% endif %}>{{ prestation.nom }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="article-grid">
+            {% for article in articles %}
+              <button type="button"
+                      class="article-tile{% if article.pk in cart_article_ids %} in-cart{% endif %}"
+                      data-name="{{ article.nom|lower }}"
+                      title="{{ article.nom }}{% if article.description %} · {{ article.description }}{% endif %}"
+                      hx-post="{% url 'pos_cart_add' %}"
+                      hx-vals='{"article_id": "{{ article.pk }}"}'
+                      hx-include="#pos-service"
+                      hx-target="#cart-panel"
+                      hx-swap="innerHTML">
+                <span class="thumb">
+                  {% if article.image %}
+                    <img src="{{ article.image }}" alt="{{ article.nom }}" loading="lazy"
+                         onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                  {% endif %}
+                  <i class="bi bi-shirt{% if article.image %} d-none{% endif %}"></i>
+                  {% if article.pk in cart_article_ids %}
+                    <span class="tile-count"><i class="bi bi-check2"></i></span>
+                  {% endif %}
+                </span>
+                <span class="name">{{ article.nom }}</span>
+              </button>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-soft">
+            <i class="bi bi-tags"></i>
+            <p>Le catalogue est vide. <a href="{% url 'catalog' %}">Ajoutez vos articles et prestations</a>.</p>
+          </div>
+        {% endif %}
+      </div>
+      <div class="fs-10 text-faint mt-2">
+        <i class="bi bi-info-circle me-1"></i>Sélectionnez la prestation puis cliquez sur un article pour l'ajouter.
+      </div>
+    </div>
+  </section>
+
+  <section class="pos-panel cart-panel" id="cart-panel">
+    {% include "pos/partials/cart_panel.html" %}
+  </section>
+</div>
+
+<div class="modal fade" id="checkout-modal" tabindex="-1" aria-labelledby="checkout-modal-title" aria-hidden="true"{% if open_checkout_modal %} data-preserve-payment="1"{% endif %}>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title" id="checkout-modal-title"><i class="bi bi-cash-coin me-1 text-teal"></i>Encaissement du dépôt</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="pos-checkout-form" method="post" action="{% url 'pos_checkout' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          {% if error %}
+            <div class="alert alert-danger py-2 px-3 fs-12"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+          {% endif %}
+          {% if form.non_field_errors %}
+            <ul class="form-error-list">{% for message in form.non_field_errors %}<li>{{ message }}</li>{% endfor %}</ul>
+          {% endif %}
+          <div class="pay-summary mb-3">
+            <div class="label">Total à régler</div>
+            <div class="amount" id="checkout-modal-total">{{ total|money }}</div>
+          </div>
+          <div class="pay-methods">
+            <button type="button" data-pay-amount="0">Payer au retrait</button>
+            <button type="button" data-pay-amount="half">Acompte 50%</button>
+            <button type="button" data-pay-amount="total">Tout payer</button>
+          </div>
+          <div class="mb-3">
+            <label for="pos-payment-amount" class="form-label">Montant encaissé maintenant (MAD)</label>
+            {{ form.payment_amount }}
+            {% for error in form.payment_amount.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            <div class="fs-10 text-faint mt-1">Laissez 0 pour encaisser le solde au retrait.</div>
+          </div>
+          <div class="mb-1">
+            <label for="pos-payment-mode" class="form-label">Mode de paiement</label>
+            {{ form.payment_mode }}
+            {% for error in form.payment_mode.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Enregistrer le dépôt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="new-client-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-person-plus me-1 text-teal"></i>Nouveau client</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'pos_client_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="quick-client-nom" class="form-label">Nom *</label>
+            <input id="quick-client-nom" name="nom" type="text" class="form-control" placeholder="Ex : Dupont Jean" required>
+          </div>
+          <div class="mb-3">
+            <label for="quick-client-phone" class="form-label">Téléphone</label>
+            <input id="quick-client-phone" name="telephone" type="text" class="form-control" placeholder="+212 6 00 00 00 00">
+          </div>
+          <div>
+            <label for="quick-client-type" class="form-label">Type</label>
+            <select id="quick-client-type" name="type" class="form-select">
+              <option value="particulier">Particulier</option>
+              <option value="professionnel">Professionnel</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Créer et sélectionner</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% if done_order %}
+<div class="modal fade" id="done-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width:32px;height:32px;background:#d1fae5;color:#047857;">
+              <i class="bi bi-check-lg"></i>
+            </span>
+            <h2 class="modal-title">Dépôt enregistré</h2>
+          </div>
+          <div class="fs-11 text-faint mt-1">Commande {{ done_order.numero }} · {{ done_order.date_retrait_prevue|date:"D d M à H:i" }}</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body pt-2">
+        {% include "partials/ticket.html" with order=done_order print_only=False %}
+      </div>
+      <div class="modal-footer no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimer</button>
+        <a class="btn btn-outline-secondary" href="{% url 'order_detail' done_order.pk %}">Voir la commande</a>
+        <a class="btn btn-primary" href="{% url 'pos' %}"><i class="bi bi-plus-lg me-1"></i>Nouveau dépôt</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="print-only">
+  {% include "partials/ticket.html" with order=done_order print_only=True %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const modalEl = document.getElementById("checkout-modal");
+    if (!modalEl) return;
+    modalEl.addEventListener("show.bs.modal", function () {
+      const control = document.getElementById("checkout-open-btn");
+      const totalEl = document.getElementById("checkout-modal-total");
+      const total = control ? Number.parseFloat(control.dataset.total || "0") : 0;
+      const label = control ? control.dataset.totalLabel : "";
+      modalEl.dataset.currentTotal = String(total || 0);
+      if (totalEl) totalEl.textContent = label;
+      const amountInput = document.getElementById("pos-payment-amount");
+      if (amountInput && !modalEl.dataset.preservePayment) amountInput.value = "0";
+    });
+  })();
+</script>
+{% endblock %}

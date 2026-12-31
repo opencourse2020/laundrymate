@@ -1,0 +1,92 @@
+{% load ui %}
+{% if order.est_retire or order.est_annule %}
+  <div class="alert alert-warning mb-0">
+    <i class="bi bi-info-circle me-1"></i>
+    {% if order.est_retire %}Cette commande a déjà été retirée.{% else %}Cette commande est annulée.{% endif %}
+  </div>
+{% else %}
+  <div class="pickup-detail">
+    {% if error %}
+      <div class="alert alert-danger py-2 px-3 fs-11 mb-0">
+        <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+      </div>
+    {% endif %}
+
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span class="title-mono fs-13">{{ order.numero }}</span>
+      <span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span>
+      {% if order.urgence %}<span class="status-badge badge-orange"><i class="bi bi-fire"></i> Urgent</span>{% endif %}
+      {% if order.est_en_retard %}<span class="status-badge badge-rose">En retard</span>{% endif %}
+    </div>
+
+    <div class="pickup-info-grid">
+      <div class="info-tile">
+        <div class="label">Client</div>
+        <div class="value">{{ order.client.display_name }}</div>
+        <div class="fs-11 text-faint">{{ order.client.telephone|default:"—" }}</div>
+      </div>
+      <div class="info-tile">
+        <div class="label">Retrait prévu</div>
+        <div class="value">{{ order.date_retrait_prevue|date:"d/m/Y H:i" }}</div>
+        <div class="fs-11 text-faint">Déposé le {{ order.date_depot|date:"d/m/Y H:i" }}</div>
+      </div>
+    </div>
+
+    {% if order.statut != "pret" %}
+      <div class="alert alert-warning py-2 px-3 fs-11 mb-0">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Cette commande n'est pas encore marquée prête. Vérifiez les articles avant de valider le retrait.
+      </div>
+    {% endif %}
+
+    <div>
+      <div class="section-title mb-2">Vérification des articles</div>
+      <div class="pickup-items">
+        {% for line in order.lignes.all %}
+          <div class="pickup-item">
+            <i class="bi bi-check2-circle"></i>
+            <span>{{ line.quantite }}x {{ line.article.nom }}{% if line.article_option_nom %} ({{ line.article_option_nom }}){% endif %}</span>
+            <span class="service">
+              {{ line.prestation.nom }}{% if line.couleur %} · {{ line.couleur }}{% endif %}
+            </span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="order-totals">
+      <div class="row-line"><span>Total commande</span><span>{{ order.montant_total|money }}</span></div>
+      <div class="row-line"><span>Déjà payé</span><span class="text-emerald">{{ order.montant_paye|money }}</span></div>
+      <div class="row-line strong"><span>Reste à encaisser</span><span class="{% if remaining > 0 %}text-rose{% else %}text-emerald{% endif %}">{{ remaining|money }}</span></div>
+    </div>
+
+    <form class="pickup-pay"
+          hx-post="{% url 'pickup_confirm' order.pk %}"
+          hx-target="#pickup-detail"
+          hx-swap="innerHTML"
+          hx-confirm="Confirmer le retrait de la commande {{ order.numero }} ?">
+      {% csrf_token %}
+      {% if remaining > 0 %}
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="balance-label">Solde à encaisser</span>
+          <span class="balance">{{ remaining|money }}</span>
+        </div>
+        <label class="form-label" for="pickup-mode">Mode de paiement</label>
+        <select id="pickup-mode" name="mode" class="form-select form-select-sm mb-3" required>
+          {% for mode, label in mode_choices %}
+            <option value="{{ mode }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      {% else %}
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="balance-label">Solde</span>
+          <span class="badge-emerald status-badge">Payé</span>
+        </div>
+      {% endif %}
+      <button type="submit" class="btn btn-primary w-100">
+        <i class="bi bi-check2-circle me-1"></i>Valider le retrait
+      </button>
+    </form>
+  </div>
+{% endif %}
+

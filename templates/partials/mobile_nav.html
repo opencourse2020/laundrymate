@@ -1,0 +1,21 @@
+<nav class="mobile-nav" aria-label="Navigation mobile">
+  <a class="{% if active_section == 'pos' %}active{% endif %}" href="{% url 'pos' %}">
+    <i class="bi bi-shop-window"></i><span>Vente</span>
+  </a>
+  <a class="{% if active_section == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+    <i class="bi bi-speedometer2"></i><span>Pilotage</span>
+  </a>
+  <a class="{% if active_section == 'orders' %}active{% endif %}" href="{% url 'orders' %}">
+    <i class="bi bi-bag-check"></i><span>Commandes</span>
+  </a>
+  <a class="{% if active_section == 'clients' %}active{% endif %}" href="{% url 'clients' %}">
+    <i class="bi bi-people"></i><span>Clients</span>
+  </a>
+  <a class="{% if active_section == 'catalog' %}active{% endif %}" href="{% url 'catalog' %}">
+    <i class="bi bi-tags"></i><span>Catalogue</span>
+  </a>
+  <a class="{% if active_section == 'cash' %}active{% endif %}" href="{% url 'cash' %}">
+    <i class="bi bi-wallet2"></i><span>Caisse</span>
+  </a>
+</nav>
+

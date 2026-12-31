@@ -1,0 +1,77 @@
+{% load static %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d4ed8">
+  <title>Suivi de commande {{ order.numero }} · {{ site_name }}</title>
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<main class="public-shell">
+  <div class="public-wrap">
+    <header class="public-head">
+      <img src="{% static 'img/logo.png' %}" alt="{{ site_name }}">
+      <h1>Suivi de commande</h1>
+      <p>Consultez l'avancement de votre commande {{ site_name }}.</p>
+    </header>
+
+    <section class="public-card">
+      <div class="d-flex align-items-start justify-content-between gap-3 pb-3 mb-3" style="border-bottom:1px solid #eef2f7;">
+        <div>
+          <div class="fs-10 fw-700 text-uppercase text-faint" style="letter-spacing:.14em;">Commande</div>
+          <div class="fw-800 fs-5 mt-1 title-mono">{{ order.numero }}</div>
+        </div>
+        <span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span>
+      </div>
+
+      {% if order.est_annule %}
+        <div class="alert alert-danger py-3 px-3 fs-12">
+          <i class="bi bi-x-circle me-1"></i>
+          Cette commande a été annulée. Contactez {{ site_name }} pour plus d'informations.
+        </div>
+      {% elif order.est_retire %}
+        <div class="alert alert-success py-3 px-3 fs-12">
+          <i class="bi bi-check-circle me-1"></i>
+          Cette commande a déjà été retirée. Merci pour votre confiance.
+        </div>
+      {% else %}
+        <div class="tracking-steps">
+          {% for step in steps %}
+            <div class="tracking-step {% if step.done %}done{% endif %} {% if step.current %}current{% endif %}">
+              <span class="step-icon"><i class="bi {{ step.icon }}"></i></span>
+              <span class="step-label">{{ step.label }}</span>
+              {% if step.current %}<span class="current-tag">Étape actuelle</span>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="tracking-info-grid">
+        <div class="tracking-info">
+          <div class="label">Retrait prévu</div>
+          <div class="value">{{ order.date_retrait_prevue|date:"d/m/Y à H:i" }}</div>
+        </div>
+        <div class="tracking-info">
+          <div class="label">Priorité</div>
+          <div class="value">{{ order.urgence|yesno:"Urgente,Standard" }}</div>
+        </div>
+        <div class="tracking-info">
+          <div class="label">Articles</div>
+          <div class="value">{{ order.lignes.all|length }} ligne{% if order.lignes.all|length != 1 %}s{% endif %}</div>
+        </div>
+        <div class="tracking-info">
+          <div class="label">Suivi</div>
+          <div class="value">Mise à jour à l'atelier</div>
+        </div>
+      </div>
+    </section>
+
+    <p class="public-foot">{{ site_name }} · Votre pressing de confiance</p>
+  </div>
+</main>
+</body>
+</html>

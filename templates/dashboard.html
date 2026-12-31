@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Tableau de bord{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
+{% block page_icon %}<i class="bi bi-speedometer2"></i>{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Pilotage des opérations</h1>
+    <p>Les files à traiter, l'activité du jour et les encaissements en un coup d'œil.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'orders' %}?retard=1" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-clock-history me-1"></i>Retards
+    </a>
+    <a href="{% url 'pos' %}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-lg me-1"></i>Nouveau dépôt
+    </a>
+  </div>
+</div>
+
+{% if urgences or pretes or en_retard %}
+<div class="dashboard-alerts mb-3">
+  {% if urgences %}
+    <a class="alert-tile alert-orange" href="{% url 'orders' %}?statut=production">
+      <span class="icon"><i class="bi bi-fire"></i></span>
+      <span>
+        <span class="title d-block">{{ urgences }} commande{% if urgences > 1 %}s{% endif %} urgente{% if urgences > 1 %}s{% endif %}</span>
+        <span class="sub d-block">Priorité production</span>
+      </span>
+    </a>
+  {% endif %}
+  {% if pretes %}
+    <a class="alert-tile alert-emerald" href="{% url 'orders' %}?statut=pret">
+      <span class="icon"><i class="bi bi-check2-circle"></i></span>
+      <span>
+        <span class="title d-block">{{ pretes }} commande{% if pretes > 1 %}s{% endif %} prête{% if pretes > 1 %}s{% endif %}</span>
+        <span class="sub d-block">À retirer par le client</span>
+      </span>
+    </a>
+  {% endif %}
+  {% if en_retard %}
+    <a class="alert-tile alert-rose" href="{% url 'orders' %}?retard=1">
+      <span class="icon"><i class="bi bi-exclamation-triangle"></i></span>
+      <span>
+        <span class="title d-block">{{ en_retard }} commande{% if en_retard > 1 %}s{% endif %} en retard</span>
+        <span class="sub d-block">Retrait prévu dépassé</span>
+      </span>
+    </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="kpi-grid mb-3">
+  <div class="kpi-card">
+    <div>
+      <div class="label">Chiffre d'affaires du jour</div>
+      <div class="value">{{ ca_jour|money }}</div>
+      <div class="sub">Total encaissé aujourd'hui</div>
+    </div>
+    <span class="kpi-icon kpi-teal"><i class="bi bi-graph-up-arrow"></i></span>
+  </div>
+  <div class="kpi-card">
+    <div>
+      <div class="label">Commandes du jour</div>
+      <div class="value">{{ commandes_jour }}</div>
+      <div class="sub">Nouveaux dépôts</div>
+    </div>
+    <span class="kpi-icon kpi-blue"><i class="bi bi-box-seam"></i></span>
+  </div>
+  <div class="kpi-card">
+    <div>
+      <div class="label">En production</div>
+      <div class="value">{{ en_cours }}</div>
+      <div class="sub">Reçues, lavage, repassage</div>
+    </div>
+    <span class="kpi-icon kpi-cyan"><i class="bi bi-hourglass-split"></i></span>
+  </div>
+  <div class="kpi-card">
+    <div>
+      <div class="label">Impayés</div>
+      <div class="value">{{ impayes_montant|money }}</div>
+      <div class="sub">{{ impayes }} commande{% if impayes != 1 %}s{% endif %} avec solde</div>
+    </div>
+    <span class="kpi-icon kpi-rose"><i class="bi bi-wallet2"></i></span>
+  </div>
+</div>
+
+<div class="quick-actions mb-3">
+  <a class="quick-action qa-teal" href="{% url 'pos' %}"><span>Nouveau dépôt</span><i class="bi bi-arrow-right"></i></a>
+  <a class="quick-action qa-blue" href="{% url 'pickup' %}"><span>Retrait commande</span><i class="bi bi-arrow-right"></i></a>
+  <a class="quick-action qa-cyan" href="{% url 'orders' %}"><span>Suivi production</span><i class="bi bi-arrow-right"></i></a>
+  <a class="quick-action qa-slate" href="{% url 'cash' %}"><span>Caisse du jour</span><i class="bi bi-arrow-right"></i></a>
+</div>
+
+<div class="dashboard-grid mb-3">
+  <div class="d-flex flex-column gap-3">
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-droplet-half me-1 text-teal"></i>File de production</span>
+        <span class="text-faint fs-11 fw-normal">{{ active_count }} active{% if active_count != 1 %}s{% endif %}</span>
+      </div>
+      <div class="card-body pt-1">
+        {% if production_queue %}
+          <div class="ops-list">
+            {% for order in production_queue %}
+              <a class="ops-row" href="{% url 'order_detail' order.pk %}">
+                <span class="numero">{{ order.numero }}</span>
+                <span class="main">
+                  <span class="client d-block">
+                    {{ order.client.display_name }}
+                    {% if order.urgence %}<span class="status-badge badge-orange ms-1"><i class="bi bi-fire"></i> Urgent</span>{% endif %}
+                  </span>
+                  <span class="d-flex align-items-center gap-2 mt-1">
+                    <span class="progress-mini"><span style="width: {{ order.progression }}%;"></span></span>
+                    <span class="fs-10 text-faint">{{ order.lignes_prettes }}/{{ order.lignes_total }} prêt{% if order.lignes_prettes != 1 %}s{% endif %}</span>
+                  </span>
+                </span>
+                <span class="right">
+                  <strong>{{ order.date_retrait_prevue|date:"d/m H:i" }}</strong>
+                  {% if order.est_en_retard %}<span class="text-rose">En retard</span>{% else %}Retrait{% endif %}
+                </span>
+              </a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state py-4">
+            <i class="bi bi-check2-all"></i>
+            <h3>Aucune commande en production</h3>
+            <p>Toutes les commandes actives sont prêtes ou retirées.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-bag-check me-1 text-teal"></i>Prêtes au retrait</span>
+        <a class="fs-11" href="{% url 'pickup' %}">Ouvrir le retrait <i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="card-body pt-1">
+        {% if ready_orders %}
+          <div class="ops-list">
+            {% for order in ready_orders %}
+              <a class="ops-row" href="{% url 'pickup' %}?order={{ order.pk }}">
+                <span class="numero">{{ order.numero }}</span>
+                <span class="main">
+                  <span class="client d-block">{{ order.client.display_name }}</span>
+                  <span class="fs-10 text-faint">Prêt depuis le dépôt du {{ order.date_depot|date:"d/m H:i" }}</span>
+                </span>
+                <span class="right">
+                  <strong>{{ order.reste_a_payer|money }}</strong>
+                  {% if order.reste_a_payer > 0 %}Reste dû{% else %}Soldée{% endif %}
+                </span>
+              </a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state py-4">
+            <i class="bi bi-bag"></i>
+            <h3>Aucune commande prête</h3>
+            <p>Les commandes prêtes apparaîtront ici pour le retrait.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex flex-column gap-3">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-bar-chart me-1 text-teal"></i>Encaissements · 7 derniers jours</div>
+      <div class="card-body">
+        <div class="week-bars">
+          {% for day in evolution %}
+            <div class="week-bar" title="{{ day.total|money }}">
+              <div class="track">
+                <div class="bar" style="height: {{ day.height }}%;"></div>
+              </div>
+              <div class="day">{{ day.label }}</div>
+              <div class="bar-value">{{ day.day }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-stars me-1 text-teal"></i>Top prestations</div>
+      <div class="card-body pt-2">
+        {% if top_services %}
+          {% for item in top_services %}
+            <div class="top-service-row">
+              <div class="top">
+                <span class="name">{{ item.prestation__nom }}</span>
+                <span class="value">{{ item.total|money }} · {{ item.count }} ligne{% if item.count != 1 %}s{% endif %}</span>
+              </div>
+              <div class="track"><div class="bar" style="width: {{ item.width }}%;"></div></div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state py-4">
+            <i class="bi bi-graph-up"></i>
+            <h3>Aucune donnée</h3>
+            <p>Les prestations vendues apparaîtront ici.</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex align-items-center justify-content-between">
+    <span><i class="bi bi-clock-history me-1 text-teal"></i>Dernières commandes</span>
+    <a class="fs-11" href="{% url 'orders' %}">Toutes les commandes <i class="bi bi-arrow-right"></i></a>
+  </div>
+  {% if recent_orders %}
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>N°</th>
+            <th>Client</th>
+            <th>Dépôt</th>
+            <th>Statut</th>
+            <th class="text-end">Total</th>
+            <th class="text-end">Reste</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in recent_orders %}
+            <tr>
+              <td><span class="title-mono fs-12">{{ order.numero }}</span></td>
+              <td>{{ order.client.display_name }}</td>
+              <td class="text-slate-500 fs-11">{{ order.date_depot|date:"d/m/Y H:i" }}</td>
+              <td><span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span></td>
+              <td class="text-end fw-700">{{ order.montant_total|money }}</td>
+              <td class="text-end">{% if order.reste_a_payer > 0 %}<span class="text-rose fw-700">{{ order.reste_a_payer|money }}</span>{% else %}<span class="text-emerald">Payé</span>{% endif %}</td>
+              <td class="text-end"><a class="btn btn-icon" href="{% url 'order_detail' order.pk %}" title="Voir"><i class="bi bi-chevron-right"></i></a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state py-4">
+      <i class="bi bi-inbox"></i>
+      <h3>Aucune commande</h3>
+      <p>Les nouveaux dépôts apparaîtront ici.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+

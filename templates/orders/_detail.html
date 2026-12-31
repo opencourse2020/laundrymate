@@ -1,0 +1,189 @@
+{% load ui %}
+{% if feedback %}
+  <div class="alert alert-success py-2 px-3 fs-12"><i class="bi bi-check-circle me-1"></i>{{ feedback }}</div>
+{% endif %}
+{% if error %}
+  <div class="alert alert-danger py-2 px-3 fs-12"><i class="bi bi-exclamation-circle me-1"></i>{{ error }}</div>
+{% endif %}
+
+<div class="row g-3 align-items-start">
+  <div class="col-lg-7">
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <span class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="title-mono fs-13">{{ order.numero }}</span>
+          <span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span>
+          {% if order.urgence %}<span class="status-badge badge-orange"><i class="bi bi-fire"></i> Urgent</span>{% endif %}
+          {% if order.est_en_retard %}<span class="status-badge badge-rose">En retard</span>{% endif %}
+        </span>
+        <span class="d-flex gap-2">
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'pickup' %}?order={{ order.pk }}">
+            <i class="bi bi-box-arrow-up me-1"></i>Retrait
+          </a>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>Imprimer
+          </button>
+        </span>
+      </div>
+      <div class="card-body">
+        <div class="order-summary-grid mb-3">
+          <div class="order-meta-card">
+            <div class="label">Client</div>
+            <div class="value">
+              <a href="{% url 'client_detail' order.client_id %}">{{ order.client.display_name }}</a>
+            </div>
+            <div class="fs-11 text-faint">
+              {{ order.client.telephone|default:"Téléphone non renseigné" }}
+              {% if order.client.numero_recu %} · reçu n° {{ order.client.numero_recu }}{% endif %}
+            </div>
+          </div>
+          <div class="order-meta-card">
+            <div class="label">Retrait prévu</div>
+            <div class="value">{{ order.date_retrait_prevue|date:"d/m/Y à H:i" }}</div>
+            <div class="fs-11 text-faint">Déposé le {{ order.date_depot|date:"d/m/Y à H:i" }}</div>
+          </div>
+        </div>
+        {% if order.notes %}
+          <div class="alert alert-warning py-2 px-3 fs-11 mb-3">
+            <i class="bi bi-sticky me-1"></i><strong>Notes :</strong> {{ order.notes }}
+          </div>
+        {% endif %}
+
+        <div class="section-title mb-2">Articles</div>
+        {% for line in order.lignes.all %}
+          <div class="order-line">
+            <div class="order-line-top">
+              <div class="min-w-0">
+                <div class="order-line-title">
+                  {{ line.quantite }}x {{ line.article.nom }}{% if line.article_option_nom %} <span class="text-teal">· {{ line.article_option_nom }}</span>{% endif %}
+                </div>
+                <div class="order-line-meta">
+                  {{ line.prestation.nom }}
+                  {% if line.couleur %} · Couleur : {{ line.couleur }}{% endif %}
+                  {% if line.reserves %} · Réserves : {{ line.reserves }}{% endif %}
+                </div>
+                <div class="line-progress">
+                  <span class="dot-step {% if line.step_index >= 0 %}done{% endif %}"></span>
+                  <span class="arrow"><i class="bi bi-chevron-right"></i></span>
+                  <span class="dot-step {% if line.step_index >= 1 %}done{% endif %}"></span>
+                  <span class="arrow"><i class="bi bi-chevron-right"></i></span>
+                  <span class="dot-step {% if line.step_index >= 2 %}done{% endif %}"></span>
+                  <span class="arrow"><i class="bi bi-chevron-right"></i></span>
+                  <span class="dot-step {% if line.step_index >= 3 %}done{% endif %}"></span>
+                  <span class="status-badge {{ line.statut_css }} ms-2">{{ line.get_statut_display }}</span>
+                  {% if order.est_actif and line.peut_avancer %}
+                    <button type="button" class="btn btn-sm btn-soft line-advance"
+                            hx-post="{% url 'order_advance_line' order.pk line.pk %}"
+                            hx-target="#order-detail"
+                            hx-swap="innerHTML">
+                      Étape suivante <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="order-line-price">{{ line.total|money }}</div>
+            </div>
+          </div>
+        {% empty %}
+          <div class="empty-soft"><p>Aucun article sur cette commande.</p></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-cash-stack me-1 text-teal"></i>Paiements</div>
+      <div class="card-body">
+        {% if order.est_actif and remaining > 0 and payment_form %}
+          <form method="post" action="{% url 'order_add_payment' order.pk %}"
+                class="mb-3" hx-post="{% url 'order_add_payment' order.pk %}"
+                hx-target="#order-detail" hx-swap="innerHTML">
+            {% csrf_token %}
+            <div class="row g-2 align-items-end">
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ payment_form.amount.id_for_label }}">Montant à encaisser</label>
+                {{ payment_form.amount }}
+                {% for message in payment_form.amount.errors %}<div class="field-error">{{ message }}</div>{% endfor %}
+              </div>
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ payment_form.mode.id_for_label }}">Mode</label>
+                {{ payment_form.mode }}
+                {% for message in payment_form.mode.errors %}<div class="field-error">{{ message }}</div>{% endfor %}
+              </div>
+              <div class="col-12 col-md-4">
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Encaisser</button>
+              </div>
+            </div>
+            <div class="fs-10 text-faint mt-1">Reste à payer : {{ remaining|money }}</div>
+          </form>
+        {% endif %}
+        {% if order.paiements.all %}
+          <div class="payment-history">
+            {% for payment in order.paiements.all %}
+              <div class="payment-row">
+                <span class="left">{{ payment.date_paiement|date:"d/m/Y H:i" }} · {{ payment.get_mode_display }}</span>
+                <span class="right">+{{ payment.montant|money }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-soft"><p>Aucun paiement enregistré.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-receipt me-1 text-teal"></i>Récapitulatif</div>
+      <div class="card-body">
+        <div class="order-totals mb-3">
+          <div class="row-line"><span>Sous-total</span><span>{{ order|sous_total|money }}</span></div>
+          {% if order.remise %}
+            <div class="row-line"><span>Remise</span><span>-{{ order.remise|money }}</span></div>
+          {% endif %}
+          <div class="row-line strong"><span>Total</span><span>{{ order.montant_total|money }}</span></div>
+          <div class="row-line"><span>Payé</span><span class="text-emerald">{{ order.montant_paye|money }}</span></div>
+          <div class="row-line strong"><span>Reste à payer</span><span class="{% if remaining > 0 %}text-rose{% else %}text-emerald{% endif %}">{{ remaining|money }}</span></div>
+        </div>
+
+        {% if order.est_actif %}
+          <div class="order-actions mb-3">
+            {% if order.statut != "pret" %}
+              <button type="button" class="btn btn-primary btn-sm"
+                      hx-post="{% url 'order_mark_ready' order.pk %}"
+                      hx-target="#order-detail"
+                      hx-swap="innerHTML">
+                <i class="bi bi-check2-all me-1"></i>Tout marquer prêt
+              </button>
+            {% endif %}
+            {% if order.montant_paye == 0 %}
+              <button type="button" class="btn btn-danger-soft btn-sm"
+                      hx-post="{% url 'order_cancel' order.pk %}"
+                      hx-target="#order-detail"
+                      hx-swap="innerHTML"
+                      hx-confirm="Annuler définitivement la commande {{ order.numero }} ?">
+                <i class="bi bi-x-circle me-1"></i>Annuler
+              </button>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        {% if order.est_actif %}
+          <a class="btn btn-primary w-100" href="{% url 'pickup' %}?order={{ order.pk }}">
+            <i class="bi bi-box-arrow-up me-1"></i>Passer au retrait
+          </a>
+        {% endif %}
+        {% if order.est_retire %}
+          <div class="alert alert-success py-2 px-3 fs-11 mb-0"><i class="bi bi-check-circle me-1"></i>Commande retirée et clôturée.</div>
+        {% elif order.est_annule %}
+          <div class="alert alert-danger py-2 px-3 fs-11 mb-0"><i class="bi bi-x-circle me-1"></i>Commande annulée.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="print-only">
+  {% include "partials/ticket.html" with order=order print_only=True %}
+</div>
+

@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block title %}Catalogue{% endblock %}
+{% block page_title %}Catalogue & tarifs{% endblock %}
+{% block page_icon %}<i class="bi bi-tags"></i>{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Tarifs & catalogue</h1>
+    <p>Articles, prestations et prix appliqués au comptoir.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'catalog_export_csv' %}">
+      <i class="bi bi-file-earmark-spreadsheet me-1"></i>CSV
+    </a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'catalog_print' %}" target="_blank" rel="noopener">
+      <i class="bi bi-file-earmark-pdf me-1"></i>Grille imprimable
+    </a>
+  </div>
+</div>
+
+<div class="catalog-tabs">
+  <a class="{% if tab == 'tarifs' %}active{% endif %}" href="?tab=tarifs">Tarifs</a>
+  <a class="{% if tab == 'articles' %}active{% endif %}" href="?tab=articles">Articles <span class="text-faint">· {{ article_count }}</span></a>
+  <a class="{% if tab == 'prestations' %}active{% endif %}" href="?tab=prestations">Prestations <span class="text-faint">· {{ prestation_count }}</span></a>
+  <a class="{% if tab == 'couleurs' %}active{% endif %}" href="?tab=couleurs">Couleurs <span class="text-faint">· {{ color_count }}</span></a>
+</div>
+
+{% if tab == 'tarifs' %}
+  {% if not articles or not prestations %}
+    <div class="card">
+      <div class="empty-state">
+        <i class="bi bi-grid-3x3"></i>
+        <h3>Matrice des tarifs vide</h3>
+        <p>Créez au moins un article et une prestation pour définir vos prix.</p>
+        <div class="d-flex gap-2 mt-3">
+          <a class="btn btn-primary btn-sm" href="{% url 'article_create' %}">Créer un article</a>
+          <a class="btn btn-outline-secondary btn-sm" href="?tab=prestations">Créer une prestation</a>
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="filter-bar align-items-center mb-2">
+      <div class="search-field pos-search">
+        <i class="bi bi-search"></i>
+        <input id="matrix-search" type="search" class="form-control form-control-sm" placeholder="Rechercher un article dans la grille...">
+      </div>
+      <div class="price-help m-0">
+        <span><span class="legend-dot green"></span>prix défini</span>
+        <span><span class="legend-dot gray"></span>à définir</span>
+      </div>
+    </div>
+    <div class="matrix-wrap">
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th>Article</th>
+            {% for prestation in prestations %}
+              <th title="{{ prestation.description }}">{{ prestation.nom }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr data-name="{{ row.article.nom|lower }}">
+              <td>{{ row.article.nom }}</td>
+              {% for cell in row.cells %}
+                <td>
+                  {% include "catalog/_price_cell.html" with article=row.article prestation=cell.prestation price=cell.price has_price=cell.has_price %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="price-help">
+      <span><i class="bi bi-hand-index me-1"></i>Cliquez sur un prix pour le modifier.</span>
+      <span><i class="bi bi-keyboard me-1"></i>Entrée pour valider · Échap pour annuler · vider pour supprimer.</span>
+    </div>
+  {% endif %}
+
+{% elif tab == 'articles' %}
+  <div class="d-flex justify-content-end mb-2">
+    <a class="btn btn-primary btn-sm" href="{% url 'article_create' %}"><i class="bi bi-plus-lg me-1"></i>Nouvel article</a>
+  </div>
+  {% if articles %}
+    <div class="article-admin-grid">
+      {% for article in articles %}
+        <div class="article-admin-card">
+          <div class="thumb">
+            {% if article.image %}
+              <img src="{{ article.image }}" alt="{{ article.nom }}" loading="lazy"
+                   onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+            {% endif %}
+            <i class="bi bi-shirt{% if article.image %} d-none{% endif %}"></i>
+          </div>
+          <div class="body">
+            <div class="title">{{ article.nom }}</div>
+            <div class="desc">{{ article.description|default:"Sans description" }}</div>
+            <div class="meta">
+              {{ article.tarifs.all|length }} tarif{% if article.tarifs.all|length != 1 %}s{% endif %}
+              · {{ article.options.all|length }} option{% if article.options.all|length != 1 %}s{% endif %}
+            </div>
+            <div class="article-admin-actions">
+              <a class="btn btn-sm btn-soft" href="{% url 'article_edit' article.pk %}">
+                <i class="bi bi-pencil me-1"></i>Modifier
+              </a>
+              <form method="post" action="{% url 'article_delete' article.pk %}" class="inline-form"
+                    onsubmit="return confirm('Supprimer l\'article {{ article.nom|escapejs }} ?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-icon danger" title="Supprimer"><i class="bi bi-trash3"></i></button>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><i class="bi bi-shirt"></i><h3>Aucun article</h3><p>Créez votre premier article pour construire la grille tarifaire.</p><a class="btn btn-primary btn-sm mt-3" href="{% url 'article_create' %}">Créer un article</a></div></div>
+  {% endif %}
+
+{% elif tab == 'prestations' %}
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="fs-11 text-faint">{{ prestations|length }} prestation{% if prestations|length != 1 %}s{% endif %}</span>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#prestation-modal">
+      <i class="bi bi-plus-lg me-1"></i>Nouvelle prestation
+    </button>
+  </div>
+  {% if prestations %}
+    <div class="service-grid">
+      {% for prestation in prestations %}
+        <div class="service-card">
+          <div>
+            <div class="name">{{ prestation.nom }}</div>
+            <div class="desc">{{ prestation.description|default:"Sans description" }}</div>
+          </div>
+          <form method="post" action="{% url 'prestation_delete' prestation.pk %}" class="inline-form"
+                onsubmit="return confirm('Supprimer la prestation {{ prestation.nom|escapejs }} ? Les tarifs associés seront supprimés.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-icon danger" title="Supprimer"><i class="bi bi-trash3"></i></button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><i class="bi bi-stars"></i><h3>Aucune prestation</h3><p>Ajoutez les services proposés par le pressing.</p></div></div>
+  {% endif %}
+
+{% elif tab == 'couleurs' %}
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="fs-11 text-faint">Les 16 couleurs standard restent disponibles ; ajoutez vos teintes fréquentes ici.</span>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#color-modal">
+      <i class="bi bi-plus-lg me-1"></i>Nouvelle couleur
+    </button>
+  </div>
+  {% if colors %}
+    <div class="color-admin-grid">
+      {% for color in colors %}
+        <div class="color-admin">
+          <span class="color-dot" style="background-color: {{ color.hex }};"></span>
+          <span class="color-name">{{ color.nom }}</span>
+          <form method="post" action="{% url 'color_delete' color.pk %}" class="inline-form"
+                onsubmit="return confirm('Supprimer la couleur {{ color.nom|escapejs }} ?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-icon danger" title="Supprimer"><i class="bi bi-x-lg"></i></button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><i class="bi bi-palette"></i><h3>Aucune couleur personnalisée</h3><p>Ajoutez une teinte utilisée régulièrement pour la retrouver dans le sélecteur du panier.</p><button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#color-modal">Ajouter une couleur</button></div></div>
+  {% endif %}
+{% endif %}
+
+<div class="modal fade" id="prestation-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-stars me-1 text-teal"></i>Nouvelle prestation</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'prestation_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">{% include "partials/form_fields.html" with form=prestation_form %}</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Créer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="color-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-palette me-1 text-teal"></i>Nouvelle couleur</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'color_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">{% include "partials/form_fields.html" with form=color_form %}</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Ajouter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

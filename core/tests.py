@@ -1,0 +1,420 @@
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import (
+    Article,
+    CaisseSession,
+    Client,
+    Commande,
+    CommandeLigne,
+    Paiement,
+    Prestation,
+    RecuCarnet,
+    Tarif,
+)
+from .services import (
+    add_expense,
+    advance_line,
+    cancel_order,
+    close_cash_session,
+    create_order,
+    create_passage_client,
+    create_receipt_book,
+    dashboard_data,
+    mark_order_ready,
+    open_cash_session,
+    pickup_order,
+    record_payment,
+)
+
+User = get_user_model()
+
+
+class LaundryTestData(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(
+            username="owner", password="owner-pass", is_staff=True
+        )
+        cls.other_user = User.objects.create_user(
+            username="viewer", password="viewer-pass", is_staff=False
+        )
+        cls.customer = Client.objects.create(
+            nom="Dupont Jean", telephone="+212600000001", type=Client.Type.PARTICULIER
+        )
+        cls.walkin = Client.objects.create(type=Client.Type.PASSAGE, numero_recu="0042")
+        cls.pressing = Prestation.objects.create(nom="Nettoyage à sec")
+        cls.washing = Prestation.objects.create(nom="Lavage")
+        cls.shirt = Article.objects.create(nom="Chemise", description="Chemise test")
+        cls.jacket = Article.objects.create(nom="Veste", description="Veste test")
+        cls.chemin = Tarif.objects.create(
+            article=cls.shirt, prestation=cls.pressing, prix=Decimal("15.00")
+        )
+        cls.lavage = Tarif.objects.create(
+            article=cls.shirt, prestation=cls.washing, prix=Decimal("10.00")
+        )
+        cls.jacket_tarif = Tarif.objects.create(
+            article=cls.jacket, prestation=cls.pressing, prix=Decimal("35.00")
+        )
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+
+    def line(self, article=None, prestation=None, quantity=1, **extra):
+        article = article or self.shirt
+        prestation = prestation or self.pressing
+        return {
+            "article_id": article.pk,
+            "prestation_id": prestation.pk,
+            "option_id": None,
+            "quantite": quantity,
+            "couleurs": [],
+            "reserves": "",
+            **extra,
+        }
+
+    def make_order(self, **kwargs):
+        defaults = {
+            "client": self.customer,
+            "cart_lines": [self.line()],
+            "date_retrait_prevue": timezone.now() + timedelta(days=2),
+        }
+        defaults.update(kwargs)
+        return create_order(**defaults)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
+class AccessTests(LaundryTestData):
+    def test_anonymous_is_redirected_to_login(self):
+        self.client.logout()
+        response = self.client.get(reverse("pos"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+
+    def test_owner_can_open_pos(self):
+        response = self.client.get(reverse("pos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Point de vente")
+        self.assertContains(response, "Valider le dépôt")
+
+    def test_owner_can_open_password_change_page(self):
+        response = self.client.get(reverse("password_change"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Changer le mot de passe")
+
+    def test_non_staff_is_forbidden(self):
+        self.client.force_login(self.other_user)
+        response = self.client.get(reverse("pos"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_non_staff_cannot_login(self):
+        self.client.logout()
+        response = self.client.post(
+            reverse("login"), {"username": "viewer", "password": "viewer-pass"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_public_tracking_hides_customer_identity(self):
+        order = self.make_order()
+        self.client.logout()
+        response = self.client.get(reverse("tracking", args=[order.tracking_uuid]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, order.numero)
+        self.assertNotContains(response, self.customer.telephone)
+        self.assertNotContains(response, self.customer.nom)
+
+    def test_health_endpoint_is_public(self):
+        self.client.logout()
+        response = self.client.get(reverse("health"))
+        self.assertEqual(response.status_code, 200)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
+class OrderServiceTests(LaundryTestData):
+    def test_order_uses_server_prices_and_discount(self):
+        order = self.make_order(
+            cart_lines=[self.line(quantity=2, couleurs=["Blanc", "Bleu"])],
+            remise=Decimal("5.00"),
+        )
+        self.assertEqual(order.montant_total, Decimal("25.00"))
+        self.assertEqual(order.remise, Decimal("5.00"))
+        line = order.lignes.get()
+        self.assertEqual(line.prix_unitaire, Decimal("15.00"))
+        self.assertEqual(line.total, Decimal("30.00"))
+        self.assertEqual(line.couleur, "Blanc, Bleu")
+        self.assertTrue(order.numero.endswith("-0001"))
+
+    def test_missing_tariff_is_rejected(self):
+        article = Article.objects.create(nom="Sans tarif")
+        with self.assertRaises(ValidationError):
+            self.make_order(cart_lines=[self.line(article=article)])
+
+    def test_colours_cannot_exceed_quantity(self):
+        with self.assertRaises(ValidationError):
+            self.make_order(
+                cart_lines=[self.line(quantity=1, couleurs=["Blanc", "Bleu"])]
+            )
+
+    def test_order_numbers_are_sequential(self):
+        first = self.make_order()
+        second = self.make_order()
+        self.assertTrue(first.numero.endswith("-0001"))
+        self.assertTrue(second.numero.endswith("-0002"))
+
+    def test_payment_cannot_exceed_balance(self):
+        order = self.make_order()
+        with self.assertRaises(ValidationError):
+            record_payment(order, Decimal("99.00"), Paiement.Mode.ESPECES)
+        order.refresh_from_db()
+        self.assertEqual(order.montant_paye, Decimal("0.00"))
+
+    def test_pickup_requires_payment_of_balance(self):
+        order = self.make_order(
+            payment_amount=Decimal("5.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        with self.assertRaises(ValidationError):
+            pickup_order(order, mode=None)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.RECU)
+        pickup_order(order, mode=Paiement.Mode.ESPECES)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.RETIRE)
+        self.assertEqual(order.montant_paye, Decimal("15.00"))
+        self.assertFalse(
+            order.lignes.exclude(statut=CommandeLigne.Statut.RETIRE).exists()
+        )
+
+    def test_lines_advance_until_order_is_ready(self):
+        order = self.make_order(
+            cart_lines=[self.line(), self.line(prestation=self.washing)]
+        )
+        lines = list(order.lignes.all())
+        for line in lines:
+            advance_line(line.pk)
+            advance_line(line.pk)
+            advance_line(line.pk)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.PRET)
+        self.assertTrue(all(line.statut == CommandeLigne.Statut.PRET for line in order.lignes.all()))
+
+    def test_mark_ready_cancels_and_guards_paid_cancellation(self):
+        order = self.make_order()
+        mark_order_ready(order)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.PRET)
+
+        paid = self.make_order(
+            payment_amount=Decimal("5.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        with self.assertRaises(ValidationError):
+            cancel_order(paid)
+        unpaid = self.make_order()
+        cancel_order(unpaid)
+        unpaid.refresh_from_db()
+        self.assertEqual(unpaid.statut, Commande.Statut.ANNULE)
+
+    def test_cash_session_flow(self):
+        session = open_cash_session(Decimal("100.00"), "Caissier", user=self.owner)
+        with self.assertRaises(ValidationError):
+            open_cash_session(Decimal("50.00"), "Autre")
+        order = self.make_order(
+            cart_lines=[self.line(quantity=2)],
+            payment_amount=Decimal("20.00"),
+            payment_mode=Paiement.Mode.ESPECES,
+        )
+        card_payment = record_payment(order, Decimal("10.00"), Paiement.Mode.CARTE)
+        self.assertEqual(card_payment.caisse_session_id, session.pk)
+        add_expense(session, Decimal("20.00"), "Produit")
+        session = close_cash_session(session, Decimal("100.00"))
+        self.assertEqual(session.total_theorique, Decimal("100.00"))
+        self.assertEqual(session.ecart, Decimal("0.00"))
+        self.assertEqual(session.statut, CaisseSession.Statut.CLOTUREE)
+
+    def test_receipt_book_numbers_passage_clients(self):
+        create_receipt_book(100)
+        first = create_passage_client()
+        second = create_passage_client()
+        self.assertEqual(first.numero_recu, "0100")
+        self.assertEqual(second.numero_recu, "0101")
+        self.assertEqual(RecuCarnet.objects.get().prochain, 102)
+
+    def test_dashboard_metrics(self):
+        self.make_order(
+            payment_amount=Decimal("15.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        data = dashboard_data()
+        self.assertEqual(data["ca_jour"], Decimal("15.00"))
+        self.assertEqual(data["commandes_jour"], 1)
+        self.assertEqual(data["active_count"], 1)
+        self.assertGreaterEqual(len(data["evolution"]), 7)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
+class PosViewTests(LaundryTestData):
+    def _select_customer(self):
+        response = self.client.post(
+            reverse("pos_client_select", args=[self.customer.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def _add_shirt(self):
+        response = self.client.post(
+            reverse("pos_cart_add"),
+            {"article_id": self.shirt.pk, "prestation_id": self.pressing.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Chemise")
+
+    def test_cart_add_update_and_discount(self):
+        self._select_customer()
+        self._add_shirt()
+        cart = self.client.session["pos_cart"]
+        self.assertEqual(len(cart), 1)
+        key = cart[0]["key"]
+
+        self.client.post(
+            reverse("pos_line_update", args=[key]),
+            {"field": "quantity", "quantite": "2"},
+        )
+        self.client.post(
+            reverse("pos_line_update", args=[key]),
+            {"field": "details", "couleurs": ["Blanc", "Bleu"], "reserves": "Tache"},
+        )
+        self.client.post(reverse("pos_cart_discount"), {"remise": "5"})
+        cart = self.client.session["pos_cart"]
+        self.assertEqual(cart[0]["quantite"], 2)
+        self.assertEqual(cart[0]["couleurs"], ["Blanc", "Bleu"])
+        self.assertEqual(cart[0]["reserves"], "Tache")
+        self.assertEqual(self.client.session["pos_remise"], "5.00")
+
+        response = self.client.post(
+            reverse("pos_cart_add"),
+            {"article_id": self.jacket.pk, "prestation_id": self.pressing.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.client.session["pos_cart"]), 2)
+
+    def test_checkout_requires_customer(self):
+        self._add_shirt()
+        response = self.client.post(
+            reverse("pos_checkout"),
+            {
+                "retrait_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+                "retrait_heure": "18:00",
+                "remise": "0",
+                "payment_amount": "0",
+                "payment_mode": Paiement.Mode.ESPECES,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sélectionnez un client")
+        self.assertEqual(Commande.objects.count(), 0)
+
+    def test_checkout_creates_order_and_clears_cart(self):
+        self._select_customer()
+        self._add_shirt()
+        response = self.client.post(
+            reverse("pos_checkout"),
+            {
+                "retrait_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+                "retrait_heure": "18:00",
+                "urgence": "on",
+                "notes": "Bouton manquant",
+                "remise": "0",
+                "payment_amount": "5.00",
+                "payment_mode": Paiement.Mode.ESPECES,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("done=", response["Location"])
+        self.assertEqual(Commande.objects.count(), 1)
+        order = Commande.objects.get()
+        self.assertEqual(order.client, self.customer)
+        self.assertEqual(order.montant_total, Decimal("15.00"))
+        self.assertEqual(order.montant_paye, Decimal("5.00"))
+        self.assertTrue(order.urgence)
+        self.assertEqual(order.lignes.count(), 1)
+        self.assertNotIn("pos_cart", self.client.session)
+        self.assertEqual(self.client.session.get("pos_client_id"), None)
+        done = self.client.get(response["Location"])
+        self.assertContains(done, "Dépôt enregistré")
+        self.assertContains(done, order.numero)
+
+    def test_pickup_view_requires_balance_then_retires(self):
+        order = self.make_order(
+            payment_amount=Decimal("5.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        response = self.client.post(
+            reverse("pickup_confirm", args=[order.pk]), {"mode": Paiement.Mode.ESPECES}
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.RETIRE)
+        self.assertEqual(order.montant_paye, Decimal("15.00"))
+
+    def test_order_detail_and_htmx_advance(self):
+        order = self.make_order()
+        response = self.client.get(reverse("order_detail", args=[order.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, order.numero)
+        line = order.lignes.get()
+        response = self.client.post(
+            reverse("order_advance_line", args=[order.pk, line.pk]),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        line.refresh_from_db()
+        self.assertEqual(line.statut, CommandeLigne.Statut.LAVAGE)
+
+    def test_catalogue_price_cell_updates_and_deletes(self):
+        Tarif.objects.filter(article=self.shirt, prestation=self.pressing).delete()
+        response = self.client.post(
+            reverse("catalog_price_cell"),
+            {"article": self.shirt.pk, "prestation": self.pressing.pk, "prix": "18,50"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "18,50")
+        self.assertTrue(
+            Tarif.objects.filter(
+                article=self.shirt, prestation=self.pressing, prix=Decimal("18.50")
+            ).exists()
+        )
+        response = self.client.post(
+            reverse("catalog_price_cell"),
+            {"article": self.shirt.pk, "prestation": self.pressing.pk, "prix": ""},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            Tarif.objects.filter(article=self.shirt, prestation=self.pressing).exists()
+        )
+
+    def test_order_payment_view_rejects_overpayment(self):
+        order = self.make_order()
+        response = self.client.post(
+            reverse("order_add_payment", args=[order.pk]),
+            {"amount": "99.00", "mode": Paiement.Mode.CARTE},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "dépasse")
+        order.refresh_from_db()
+        self.assertEqual(order.montant_paye, Decimal("0.00"))
+
+    def test_cash_open_view_and_receipt_view(self):
+        response = self.client.post(
+            reverse("cash_open"), {"fond_caisse": "100", "operateur": "Test"}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(CaisseSession.objects.filter(statut="ouverte").count(), 1)
+        response = self.client.post(reverse("receipt_create"), {"debut": "200"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(RecuCarnet.objects.filter(actif=True, debut=200).exists())

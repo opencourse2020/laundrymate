@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block title %}Caisse & reçus{% endblock %}
+{% block page_title %}Caisse & reçus{% endblock %}
+{% block page_icon %}<i class="bi bi-wallet2"></i>{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+  <div>
+    <h1>Caisse & reçus</h1>
+    <p>Session de caisse, dépenses et carnets de reçus pour les clients de passage.</p>
+  </div>
+  {% if tab == 'caisse' and active %}
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#expense-modal">
+        <i class="bi bi-arrow-down-circle me-1"></i>Dépense
+      </button>
+      <button type="button" class="btn btn-danger-soft btn-sm" data-bs-toggle="modal" data-bs-target="#close-modal">
+        <i class="bi bi-lock me-1"></i>Clôturer
+      </button>
+    </div>
+  {% elif tab == 'caisse' %}
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#open-modal">
+      <i class="bi bi-unlock me-1"></i>Ouvrir la caisse
+    </button>
+  {% elif tab == 'carnets' %}
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#receipt-modal">
+      <i class="bi bi-plus-lg me-1"></i>Nouveau carnet
+    </button>
+  {% endif %}
+</div>
+
+<div class="catalog-tabs">
+  <a class="{% if tab == 'caisse' %}active{% endif %}" href="?tab=caisse">Caisse</a>
+  <a class="{% if tab == 'carnets' %}active{% endif %}" href="?tab=carnets">Carnets de reçus</a>
+</div>
+
+{% if tab == 'caisse' %}
+  {% if active %}
+    <div class="mb-3 d-flex flex-wrap align-items-center gap-2">
+      <span class="status-badge badge-emerald"><span class="dot"></span> Session ouverte</span>
+      <span class="fs-11 text-faint">Ouverte le {{ active.date_ouverture|date:"d/m/Y à H:i" }} par {{ active.operateur }}</span>
+    </div>
+    <div class="cash-kpis mb-3">
+      <div class="cash-kpi">
+        <div class="label">Fond de caisse</div>
+        <div class="value">{{ active.fond_caisse|money }}</div>
+      </div>
+      <div class="cash-kpi">
+        <div class="label">Total encaissé</div>
+        <div class="value text-teal">{{ summary.total_collected|money }}</div>
+      </div>
+      <div class="cash-kpi">
+        <div class="label">Dépenses</div>
+        <div class="value text-rose">{{ summary.total_expenses|money }}</div>
+      </div>
+      <div class="cash-kpi">
+        <div class="label">Théorique espèces</div>
+        <div class="value">{{ summary.theoretical|money }}</div>
+      </div>
+    </div>
+
+    <div class="cash-method-grid mb-3">
+      {% for row in method_rows %}
+        <div class="cash-method">
+          <div class="label">{{ row.label }}</div>
+          <div class="value">{{ row.total|money }}</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header"><i class="bi bi-arrow-down-left-circle me-1 text-teal"></i>Encaissements</div>
+          <div class="card-body pt-2">
+            {% if summary.payments %}
+              <div class="payment-history">
+                {% for payment in summary.payments %}
+                  <div class="payment-row">
+                    <span class="left">
+                      <strong class="text-dark">{{ payment.commande.numero }}</strong><br>
+                      {{ payment.get_mode_display }} · {{ payment.date_paiement|date:"H:i" }}
+                    </span>
+                    <span class="right">+{{ payment.montant|money }}</span>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-soft"><p>Aucun encaissement sur cette session.</p></div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header"><i class="bi bi-arrow-up-right-circle me-1 text-rose"></i>Dépenses</div>
+          <div class="card-body pt-2">
+            {% if summary.expenses %}
+              <div class="payment-history">
+                {% for expense in summary.expenses %}
+                  <div class="payment-row">
+                    <span class="left">
+                      {{ expense.motif }}<br>
+                      <span class="text-faint">{{ expense.date_depense|date:"d/m/Y H:i" }}</span>
+                    </span>
+                    <span class="right text-rose">-{{ expense.montant|money }}</span>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-soft"><p>Aucune dépense sur cette session.</p></div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="card mb-3">
+      <div class="empty-state">
+        <i class="bi bi-wallet2"></i>
+        <h3>Aucune caisse ouverte</h3>
+        <p>Ouvrez une session pour suivre les encaissements, les dépenses et le fond de caisse de la journée.</p>
+        <button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#open-modal">
+          <i class="bi bi-unlock me-1"></i>Ouvrir la caisse
+        </button>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header"><i class="bi bi-clock-history me-1 text-teal"></i>Dernières sessions clôturées</div>
+    {% if history %}
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Ouverture</th>
+              <th>Clôture</th>
+              <th>Opérateur</th>
+              <th class="text-end">Théorique</th>
+              <th class="text-end">Réel</th>
+              <th class="text-end">Écart</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for session in history %}
+              <tr>
+                <td class="fs-11 text-slate-500">{{ session.date_ouverture|date:"d/m/Y H:i" }}</td>
+                <td class="fs-11 text-slate-500">{{ session.date_cloture|date:"d/m/Y H:i" }}</td>
+                <td>{{ session.operateur }}</td>
+                <td class="text-end">{{ session.total_theorique|money }}</td>
+                <td class="text-end">{{ session.total_reel|money }}</td>
+                <td class="text-end {% if session.ecart != 0 %}text-rose fw-700{% endif %}">{{ session.ecart|money }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state py-5">
+        <i class="bi bi-journal"></i>
+        <h3>Aucune session clôturée</h3>
+        <p>L'historique des sessions apparaîtra ici.</p>
+      </div>
+    {% endif %}
+  </div>
+
+{% else %}
+  {% if active_carnet %}
+    <div class="receipt-hero mb-3">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <span class="icon-box"><i class="bi bi-receipt"></i></span>
+        <div>
+          <div class="fs-10 fw-700 text-uppercase" style="color:#4f46e5;letter-spacing:.08em;">Carnet actif</div>
+          <div class="fw-800 fs-13">Numéros {{ active_carnet.debut|stringformat:"04d" }} → {{ active_carnet.fin|stringformat:"04d" }}</div>
+        </div>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <div class="bg-white rounded-12 p-2 text-center">
+            <div class="fs-10 text-faint">Prochain numéro</div>
+            <div class="fs-5 fw-800" style="color:#4f46e5;">{% if active_carnet.epuise %}—{% else %}{{ active_carnet.prochain|stringformat:"04d" }}{% endif %}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-white rounded-12 p-2 text-center">
+            <div class="fs-10 text-faint">Utilisés</div>
+            <div class="fs-5 fw-800">{{ active_carnet.utilise }}</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="bg-white rounded-12 p-2 text-center">
+            <div class="fs-10 text-faint">Restants</div>
+            <div class="fs-5 fw-800">{{ active_carnet.restants }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="receipt-progress">
+        <span style="width: {{ active_carnet.pourcentage }}%;"></span>
+      </div>
+      <div class="fs-10 text-faint mt-2">Les numéros sont attribués automatiquement aux clients de passage.</div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning fs-12">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Aucun carnet actif. Les clients de passage peuvent être créés, mais sans numéro de reçu.
+      <button type="button" class="btn btn-sm btn-primary ms-2" data-bs-toggle="modal" data-bs-target="#receipt-modal">Créer un carnet</button>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <span><i class="bi bi-journal-text me-1 text-teal"></i>Tous les carnets</span>
+      <span class="text-faint fs-11 fw-normal">{{ carnets|length }} carnet{% if carnets|length != 1 %}s{% endif %}</span>
+    </div>
+    {% if carnets %}
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Carnet</th>
+              <th class="text-center">Prochain</th>
+              <th>Progression</th>
+              <th class="text-center">Statut</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for carnet in carnets %}
+              <tr>
+                <td class="fw-700">{{ carnet.debut|stringformat:"04d" }} → {{ carnet.fin|stringformat:"04d" }}</td>
+                <td class="text-center title-mono">{% if carnet.epuise %}—{% else %}{{ carnet.prochain|stringformat:"04d" }}{% endif %}</td>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="receipt-progress flex-grow-1" style="min-width:90px;"><span style="width: {{ carnet.pourcentage }}%;"></span></div>
+                    <span class="fs-10 text-faint">{{ carnet.utilise }}/{{ carnet.total }}</span>
+                  </div>
+                </td>
+                <td class="text-center">
+                  <span class="status-badge {% if carnet.actif %}badge-emerald{% else %}badge-slate{% endif %}">{{ carnet.statut_libelle }}</span>
+                </td>
+                <td class="text-end">
+                  {% if not carnet.actif and not carnet.epuise %}
+                    <form method="post" action="{% url 'receipt_activate' carnet.pk %}" class="inline-form">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-outline-secondary">Activer</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state py-5">
+        <i class="bi bi-receipt"></i>
+        <h3>Aucun carnet de reçus</h3>
+        <p>Créez un carnet de 100 numéros pour numéroter les clients de passage.</p>
+        <button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#receipt-modal">Créer un carnet</button>
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="modal fade" id="open-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-unlock me-1 text-teal"></i>Ouvrir la caisse</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'cash_open' %}">
+        {% csrf_token %}
+        <div class="modal-body">{% include "partials/form_fields.html" with form=open_form %}</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Ouvrir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="expense-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-arrow-down-circle me-1 text-rose"></i>Nouvelle dépense</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'cash_expense' %}">
+        {% csrf_token %}
+        <div class="modal-body">{% include "partials/form_fields.html" with form=expense_form %}</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="close-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-lock me-1 text-rose"></i>Clôturer la caisse</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'cash_close' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          {% if active %}
+            <div class="order-totals mb-3">
+              <div class="row-line"><span>Fond de caisse</span><span>{{ active.fond_caisse|money }}</span></div>
+              <div class="row-line"><span>Espèces encaissées</span><span>{{ summary.total_cash|money }}</span></div>
+              <div class="row-line"><span>Dépenses</span><span>-{{ summary.total_expenses|money }}</span></div>
+              <div class="row-line strong"><span>Total théorique</span><span>{{ summary.theoretical|money }}</span></div>
+            </div>
+          {% endif %}
+          {% include "partials/form_fields.html" with form=close_form %}
+          <div class="fs-10 text-faint">L'écart sera calculé entre le total réel saisi et le total théorique.</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-danger"><i class="bi bi-lock me-1"></i>Clôturer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="receipt-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-receipt me-1 text-teal"></i>Nouveau carnet de reçus</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'receipt_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="alert alert-info fs-11">
+            Le carnet contient 100 numéros successifs à 4 chiffres. Un début à 1 couvrira 0001 à 0100.
+          </div>
+          {% include "partials/form_fields.html" with form=receipt_form %}
+          <div class="fs-10 text-faint">Le carnet créé devient immédiatement le carnet actif.</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Créer le carnet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
