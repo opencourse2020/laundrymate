@@ -99,6 +99,55 @@ def add_to_cart(session, article: Article, prestation: Prestation) -> None:
     save_cart(session, cart)
 
 
+def add_configured_line(
+    session,
+    article: Article,
+    prestation: Prestation,
+    *,
+    quantity: int = 1,
+    option: ArticleOption | None = None,
+    colors: list[str] | None = None,
+    reserves: str = "",
+) -> dict:
+    """Add a fully configured order line after server-side validation."""
+    if price_for(article.pk, prestation.pk) is None:
+        raise ValidationError(
+            f"Aucun tarif défini pour {article.nom} — {prestation.nom}."
+        )
+    try:
+        quantity = int(quantity)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("Quantité invalide.") from exc
+    if quantity < 1 or quantity > 999:
+        raise ValidationError("La quantité doit être comprise entre 1 et 999.")
+    if option is not None and option.article_id != article.pk:
+        raise ValidationError("L'option choisie n'appartient pas à cet article.")
+
+    colors = list(dict.fromkeys(str(c).strip() for c in (colors or []) if str(c).strip()))
+    valid_colors = {item["nom"] for item in STANDARD_COLORS} | set(
+        CouleurPersonnalisee.objects.values_list("nom", flat=True)
+    )
+    unknown = [name for name in colors if name not in valid_colors]
+    if unknown:
+        raise ValidationError(f"Couleur inconnue : {unknown[0]}.")
+    if len(colors) > quantity:
+        raise ValidationError("Sélectionnez au maximum une couleur par article.")
+
+    line = {
+        "key": uuid.uuid4().hex,
+        "article_id": article.pk,
+        "prestation_id": prestation.pk,
+        "option_id": option.pk if option else None,
+        "quantite": quantity,
+        "couleurs": colors,
+        "reserves": (reserves or "").strip()[:255],
+    }
+    cart = get_cart(session)
+    cart.append(line)
+    save_cart(session, cart)
+    return line
+
+
 def get_remise(session, subtotal: Decimal | None = None) -> Decimal:
     value = money(session.get(POS_REMISE_KEY, 0) or 0)
     if value < 0:

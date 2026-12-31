@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .models import (
     Article,
+    ArticleOption,
     CaisseSession,
     Client,
     Commande,
@@ -273,6 +274,86 @@ class PosViewTests(LaundryTestData):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Chemise")
+
+    def test_article_modal_sections_are_in_required_order(self):
+        option = ArticleOption.objects.create(article=self.shirt, nom="Manches longues")
+        response = self.client.get(
+            reverse("pos_article_choose", args=[self.shirt.pk]),
+            {"prestation_id": self.pressing.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        first = html.index('<span class="step-pill">1</span>Option de l\'article')
+        second = html.index('<span class="step-pill">2</span>Prestation')
+        third = html.index('<span class="step-pill">3</span>Couleurs')
+        self.assertLess(first, second)
+        self.assertLess(second, third)
+        self.assertContains(response, "Manches longues")
+        self.assertContains(response, "15,00 MAD")
+        self.assertEqual(
+            response.context["selected_service_id"], self.pressing.pk
+        )
+        self.assertEqual(response.context["selected_option_id"], None)
+        self.assertIn(option, response.context["options"])
+
+    def test_article_modal_falls_back_when_service_is_not_tariffed(self):
+        response = self.client.get(
+            reverse("pos_article_choose", args=[self.jacket.pk]),
+            {"prestation_id": self.washing.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["selected_service_id"], self.pressing.pk)
+        self.assertContains(response, "Non tarifé")
+
+    def test_article_modal_add_creates_configured_cart_line(self):
+        option = ArticleOption.objects.create(article=self.shirt, nom="Manches courtes")
+        response = self.client.post(
+            reverse("pos_article_add"),
+            {
+                "article_id": self.shirt.pk,
+                "option_id": option.pk,
+                "prestation_id": self.pressing.pk,
+                "quantite": "2",
+                "couleurs": ["Blanc", "Bleu"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Trigger"], "articleAdded")
+        line = self.client.session["pos_cart"][0]
+        self.assertEqual(line["option_id"], option.pk)
+        self.assertEqual(line["quantite"], 2)
+        self.assertEqual(line["couleurs"], ["Blanc", "Bleu"])
+
+    def test_article_modal_validation_retargets_to_modal(self):
+        response = self.client.post(
+            reverse("pos_article_add"),
+            {
+                "article_id": self.shirt.pk,
+                "prestation_id": self.pressing.pk,
+                "quantite": "1",
+                "couleurs": ["Blanc", "Bleu"],
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["HX-Retarget"], "#article-modal-content")
+        self.assertContains(response, "Sélectionnez au maximum une couleur par article")
+        self.assertNotIn("pos_cart", self.client.session)
+
+    def test_ticket_prints_option_and_color_for_every_line(self):
+        option = ArticleOption.objects.create(article=self.shirt, nom="Manches longues")
+        order = self.make_order(
+            cart_lines=[
+                self.line(option_id=option.pk, couleurs=["Blanc"]),
+                self.line(article=self.jacket, prestation=self.pressing),
+            ]
+        )
+        response = self.client.get(reverse("order_detail", args=[order.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Option : Manches longues")
+        self.assertContains(response, "Couleur : Blanc")
+        self.assertContains(response, "Option : —")
+        self.assertContains(response, "Couleur : —")
 
     def test_cart_add_update_and_discount(self):
         self._select_customer()

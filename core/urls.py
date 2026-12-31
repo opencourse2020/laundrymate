@@ -21,6 +21,12 @@ urlpatterns = [
     path("pos/cart/clear/", views.pos_cart_clear, name="pos_cart_clear"),
     path("pos/cart/discount/", views.pos_cart_discount, name="pos_cart_discount"),
     path("pos/checkout/", views.pos_checkout, name="pos_checkout"),
+    path(
+        "pos/articles/<int:article_id>/choose/",
+        views.pos_article_choose,
+        name="pos_article_choose",
+    ),
+    path("pos/articles/add/", views.pos_article_add, name="pos_article_add"),
 
     # Pickup
     path("pickup/", views.pickup_view, name="pickup"),

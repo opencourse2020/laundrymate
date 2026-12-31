@@ -151,17 +151,20 @@ started the local PostgreSQL instance itself, it stops it on exit.
 
 ### Point de vente (home page)
 
+- The navigation sidebar stays as an icon rail and expands over the page when
+  hovered (or focused with the keyboard).
 - **Dépôt**: select a regular client or create a walk-in client (`Passage`).
-  Choose the service in the **Prestation** selector, then click articles in the
-  photo grid. The cart is stored in the Django session, so the browser can be
-  refreshed without losing the ticket.
+  Prestations are shown as selectable buttons. Clicking an article opens a
+  modal with its variants, priced prestations and colour palette, in that
+  order, before adding it to the cart. The cart is stored in the Django
+  session, so the browser can be refreshed without losing the ticket.
 - Each cart row supports service, quantity, colours, article variant and
   reserves. Colours are capped at one per item, like the original app.
 - Click **Valider le dépôt** to enter the pickup date/time, urgency, notes,
   discount and an optional deposit. Prices always come from the tariff matrix
   on the server; the browser cannot override them.
-- The final ticket is printable in 80 mm format and contains a tracking QR
-  code.
+- The final ticket is printable in 80 mm format, contains a tracking QR code
+  and prints the option and colour of every article line.
 - **Retrait** tab: search by order number, client name, phone or receipt
   number. Verify the items, collect any balance and validate the pickup.
 
@@ -312,8 +315,12 @@ database itself starts with a clean catalogue and no fake orders.
 
 ![Point de vente](docs/screenshots/02-pos-empty.png)
 
+![Article options, prestation and colors](docs/screenshots/19-article-modal.png)
+
 ![Panier](docs/screenshots/03-pos-cart.png)
 
 ![Tableau de bord](docs/screenshots/06-dashboard.png)
 
 ![Catalogue](docs/screenshots/08-catalog.png)
+
+![Sidebar expanded on hover](docs/screenshots/18-sidebar-hover.png)

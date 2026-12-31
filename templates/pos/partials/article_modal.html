@@ -1,0 +1,138 @@
+{% load ui %}
+<div class="modal-header">
+  <div class="article-modal-header">
+    {% if article.image %}
+      <img class="article-modal-thumb" src="{{ article.image }}" alt="{{ article.nom }}"
+           onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+    {% endif %}
+    <span class="article-modal-thumb fallback{% if article.image %} d-none{% endif %}"><i class="bi bi-shirt"></i></span>
+    <div class="min-w-0">
+      <h2 class="modal-title text-truncate">Ajouter {{ article.nom }}</h2>
+      <div class="sub">{{ article.description|default:"Choisissez l'option, la prestation et la couleur." }}</div>
+    </div>
+  </div>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+</div>
+
+<form class="article-options-form color-form"
+      data-max="{{ quantity }}"
+      method="post"
+      action="{% url 'pos_article_add' %}"
+      hx-post="{% url 'pos_article_add' %}"
+      hx-target="#cart-panel"
+      hx-swap="innerHTML"
+      autocomplete="off">
+  {% csrf_token %}
+  <input type="hidden" name="article_id" value="{{ article.pk }}">
+
+  <div class="modal-body">
+    {% if error %}
+      <div class="alert alert-danger py-2 px-3 fs-11 article-modal-alert">
+        <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+      </div>
+    {% endif %}
+
+    <div class="modal-section">
+      <div class="modal-section-title"><span class="step-pill">1</span>Option de l'article</div>
+      {% if options %}
+        <div class="option-choice-grid">
+          <label>
+            <input class="option-choice-input" type="radio" name="option_id" value=""
+                   {% if not selected_option_id %}checked{% endif %}>
+            <span class="option-choice">
+              <span class="thumb"><i class="bi bi-dash-circle"></i></span>
+              <span class="label">Sans option</span>
+            </span>
+          </label>
+          {% for option in options %}
+            <label>
+              <input class="option-choice-input" type="radio" name="option_id" value="{{ option.pk }}"
+                     {% if option.pk == selected_option_id %}checked{% endif %}>
+              <span class="option-choice">
+                <span class="thumb">
+                  {% if option.image %}
+                    <img src="{{ option.image }}" alt="{{ option.nom }}" loading="lazy"
+                         onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                  {% endif %}
+                  <i class="bi bi-layers{% if option.image %} d-none{% endif %}"></i>
+                </span>
+                <span class="label" title="{{ option.nom }}{% if option.description %} · {{ option.description }}{% endif %}">{{ option.nom }}</span>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="modal-empty-note"><i class="bi bi-layers me-1"></i>Aucune option enregistrée pour cet article.</div>
+      {% endif %}
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title"><span class="step-pill">2</span>Prestation</div>
+      {% if services %}
+        <div class="modal-service-grid">
+          {% for service in services %}
+            <label>
+              <input class="service-radio" type="radio" name="prestation_id"
+                     value="{{ service.prestation.pk }}" required
+                     {% if service.prestation.pk == selected_service_id %}checked{% endif %}
+                     {% if not service.has_tariff %}disabled{% endif %}>
+              <span class="modal-service-card">
+                <span class="name">{{ service.prestation.nom }}</span>
+                {% if service.has_tariff %}
+                  <span class="price">{{ service.price|money }}</span>
+                {% else %}
+                  <span class="price unavailable">Non tarifé</span>
+                {% endif %}
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="modal-empty-note">Aucune prestation dans le catalogue.</div>
+      {% endif %}
+      {% if not can_add %}
+        <div class="fs-10 text-faint mt-2">Aucun tarif n'existe pour cet article. Complétez-le dans Catalogue.</div>
+      {% endif %}
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title"><span class="step-pill">3</span>Couleurs</div>
+      <div class="color-grid">
+        {% for color in standard_colors %}
+          <label class="swatch-label{% if color.light %} swatch-light{% endif %}" title="{{ color.nom }}">
+            <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
+                   {% if color.nom in selected_colors %}checked{% endif %}>
+            <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+          </label>
+        {% endfor %}
+        {% for color in custom_colors %}
+          <label class="swatch-label{% if color.hex == '#FFFFFF' or color.hex == '#FACC15' or color.hex == '#F472B6' or color.hex == '#93C5FD' or color.hex == '#E8DCC8' %} swatch-light{% endif %}" title="{{ color.nom }}">
+            <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
+                   {% if color.nom in selected_colors %}checked{% endif %}>
+            <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+          </label>
+        {% endfor %}
+      </div>
+      <div class="color-counter fs-10 text-faint mt-1">
+        {% if selected_colors %}
+          {{ selected_colors|length }}/{{ quantity }} couleur{% if selected_colors|length > 1 %}s{% endif %} : {{ selected_colors|join:", " }}
+        {% else %}
+          Jusqu'à {{ quantity }} couleur{% if quantity > 1 %}s{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <div class="article-quantity-row me-auto">
+      <label for="article-quantite">Quantité</label>
+      <input id="article-quantite" name="quantite" type="number" min="1" max="999"
+             value="{{ quantity }}" class="form-control form-control-sm" required>
+    </div>
+    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+    <button type="submit" class="btn btn-primary" {% if not can_add %}disabled{% endif %}>
+      <i class="bi bi-basket2 me-1"></i>Ajouter au panier
+    </button>
+  </div>
+</form>
+

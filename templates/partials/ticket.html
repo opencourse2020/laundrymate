@@ -20,11 +20,12 @@
     <div class="ticket-line">
       <div class="ticket-line-name">
         <span class="left">
-          {{ line.quantite }}x {{ line.article.nom }}{% if line.article_option_nom %} ({{ line.article_option_nom }}){% endif %}
-          ({{ line.prestation.nom }}){% if line.couleur %} - {{ line.couleur }}{% endif %}
+          {{ line.quantite }}x {{ line.article.nom }} ({{ line.prestation.nom }})
         </span>
         <span>{{ line.total|money }}</span>
       </div>
+      <div class="ticket-line-detail">Option : {{ line.article_option_nom|default:"—" }}</div>
+      <div class="ticket-line-detail">Couleur : {{ line.couleur|default:"—" }}</div>
       {% if line.reserves %}<div class="ticket-reserve">Réserves : {{ line.reserves }}</div>{% endif %}
     </div>
   {% endfor %}
@@ -47,4 +48,3 @@
     <div class="ticket-foot">Scannez pour suivre votre commande</div>
   </div>
 </div>
-

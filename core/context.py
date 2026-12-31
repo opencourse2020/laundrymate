@@ -6,6 +6,7 @@ from .models import Commande
 POS_VIEW_NAMES = {"pos", "pos_client_search", "pos_client_select", "pos_client_clear",
                   "pos_client_walkin", "pos_client_create", "pos_cart_add", "pos_line_update",
                   "pos_line_remove", "pos_cart_clear", "pos_cart_discount", "pos_checkout",
+                  "pos_article_choose", "pos_article_add",
                   "pickup", "pickup_results", "pickup_detail", "pickup_confirm"}
 ORDERS_VIEW_NAMES = {"orders", "order_detail", "order_advance_line", "order_mark_ready",
                      "order_cancel", "order_add_payment"}

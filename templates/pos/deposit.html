@@ -71,13 +71,18 @@
           </div>
         </div>
         {% if articles and prestations %}
-          <div class="picker-service">
-            <label for="pos-service"><i class="bi bi-stars me-1"></i>Prestation</label>
-            <select id="pos-service" name="prestation_id" class="form-select form-select-sm">
+          <div class="service-picker-row">
+            <span class="service-picker-label"><i class="bi bi-stars me-1"></i>Prestation</span>
+            <form id="service-picker" class="service-choice-options" aria-label="Prestation par défaut">
               {% for prestation in prestations %}
-                <option value="{{ prestation.pk }}" {% if prestation.pk == selected_service.pk %}selected{% endif %}>{{ prestation.nom }}</option>
+                <label>
+                  <input type="radio" class="service-radio" name="prestation_id"
+                         value="{{ prestation.pk }}"
+                         {% if prestation.pk == selected_service.pk %}checked{% endif %}>
+                  <span class="service-choice">{{ prestation.nom }}</span>
+                </label>
               {% endfor %}
-            </select>
+            </form>
           </div>
           <div class="article-grid">
             {% for article in articles %}
@@ -85,11 +90,11 @@
                       class="article-tile{% if article.pk in cart_article_ids %} in-cart{% endif %}"
                       data-name="{{ article.nom|lower }}"
                       title="{{ article.nom }}{% if article.description %} · {{ article.description }}{% endif %}"
-                      hx-post="{% url 'pos_cart_add' %}"
-                      hx-vals='{"article_id": "{{ article.pk }}"}'
-                      hx-include="#pos-service"
-                      hx-target="#cart-panel"
-                      hx-swap="innerHTML">
+                      hx-get="{% url 'pos_article_choose' article.pk %}"
+                      hx-target="#article-modal-content"
+                      hx-swap="innerHTML"
+                      hx-include="#service-picker"
+                      hx-on::after-request="if(event.detail.successful) bootstrap.Modal.getOrCreateInstance(document.getElementById('article-options-modal')).show()">
                 <span class="thumb">
                   {% if article.image %}
                     <img src="{{ article.image }}" alt="{{ article.nom }}" loading="lazy"
@@ -112,7 +117,7 @@
         {% endif %}
       </div>
       <div class="fs-10 text-faint mt-2">
-        <i class="bi bi-info-circle me-1"></i>Sélectionnez la prestation puis cliquez sur un article pour l'ajouter.
+        <i class="bi bi-info-circle me-1"></i>Cliquez sur un article pour choisir son option, sa prestation et sa couleur.
       </div>
     </div>
   </section>
@@ -120,6 +125,16 @@
   <section class="pos-panel cart-panel" id="cart-panel">
     {% include "pos/partials/cart_panel.html" %}
   </section>
+</div>
+
+<div class="modal fade" id="article-options-modal" tabindex="-1" aria-label="Ajouter un article" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content" id="article-modal-content">
+      <div class="modal-body p-5 text-center text-slate-500">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>Chargement...
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="modal fade" id="checkout-modal" tabindex="-1" aria-labelledby="checkout-modal-title" aria-hidden="true"{% if open_checkout_modal %} data-preserve-payment="1"{% endif %}>

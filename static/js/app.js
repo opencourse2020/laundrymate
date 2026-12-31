@@ -76,6 +76,17 @@ document.addEventListener("input", (event) => {
       row.classList.toggle("d-none", query.length > 0 && !name.includes(query));
     });
   }
+
+  if (event.target.matches(".article-options-form input[name='quantite']")) {
+    const form = event.target.closest(".article-options-form");
+    const quantity = Math.max(1, Math.min(999, Number.parseInt(event.target.value, 10) || 1));
+    form.dataset.max = String(quantity);
+    const checked = Array.from(form.querySelectorAll(".swatch-input:checked"));
+    checked.slice(quantity).forEach((input) => {
+      input.checked = false;
+    });
+    syncColorForm(form);
+  }
 });
 
 document.addEventListener("click", (event) => {
@@ -136,5 +147,12 @@ document.body.addEventListener("htmx:afterSwap", () => {
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
       bootstrap.Tooltip.getOrCreateInstance(element);
     });
+  }
+});
+
+document.body.addEventListener("articleAdded", () => {
+  const modalEl = document.getElementById("article-options-modal");
+  if (modalEl && window.bootstrap) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
   }
 });

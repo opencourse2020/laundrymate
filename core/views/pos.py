@@ -24,8 +24,8 @@ from ..models import (
     Tarif,
 )
 from ..pos import (
-    POS_CART_KEY,
     POS_REMISE_KEY,
+    add_configured_line,
     add_to_cart,
     build_pos_context,
     cart_context,
@@ -56,6 +56,89 @@ def _cart_response(request, error: str | None = None):
     return render(request, "pos/partials/cart_panel.html", context)
 
 
+def _valid_color_names() -> set[str]:
+    return {item["nom"] for item in STANDARD_COLORS} | set(
+        CouleurPersonnalisee.objects.values_list("nom", flat=True)
+    )
+
+
+def _article_modal_context(
+    article,
+    *,
+    prestation_id=None,
+    option_id=None,
+    quantity=1,
+    colors=None,
+    error=None,
+):
+    prestations = list(Prestation.objects.all())
+    tarif_map = {
+        tarif.prestation_id: tarif.prix
+        for tarif in Tarif.objects.filter(article=article)
+    }
+    options = list(article.options.all())
+
+    selected_service_id = None
+    if prestation_id not in (None, ""):
+        try:
+            requested = int(prestation_id)
+        except (TypeError, ValueError):
+            requested = None
+        if requested in tarif_map:
+            selected_service_id = requested
+    if selected_service_id is None and tarif_map:
+        selected_service_id = next(
+            (prestation.pk for prestation in prestations if prestation.pk in tarif_map),
+            None,
+        )
+        for prestation in prestations:
+            if prestation.nom == "Nettoyage à sec" and prestation.pk in tarif_map:
+                selected_service_id = prestation.pk
+                break
+
+    selected_option_id = None
+    if option_id not in (None, ""):
+        try:
+            requested_option = int(option_id)
+        except (TypeError, ValueError):
+            requested_option = None
+        if any(option.pk == requested_option for option in options):
+            selected_option_id = requested_option
+
+    try:
+        quantity = int(quantity)
+    except (TypeError, ValueError):
+        quantity = 1
+    quantity = max(1, min(999, quantity))
+
+    selected_colors = list(
+        dict.fromkeys(str(color).strip() for color in (colors or []) if str(color).strip())
+    )
+    valid_colors = _valid_color_names()
+    selected_colors = [color for color in selected_colors if color in valid_colors]
+
+    return {
+        "article": article,
+        "options": options,
+        "services": [
+            {
+                "prestation": prestation,
+                "has_tariff": prestation.pk in tarif_map,
+                "price": tarif_map.get(prestation.pk),
+            }
+            for prestation in prestations
+        ],
+        "selected_service_id": selected_service_id,
+        "selected_option_id": selected_option_id,
+        "quantity": quantity,
+        "standard_colors": STANDARD_COLORS,
+        "custom_colors": list(CouleurPersonnalisee.objects.all()),
+        "selected_colors": selected_colors,
+        "can_add": bool(tarif_map),
+        "error": error,
+    }
+
+
 def pos_deposit(request):
     done_order = None
     done = request.GET.get("done")
@@ -68,6 +151,97 @@ def pos_deposit(request):
         )
     context = build_pos_context(request, done_order=done_order)
     return render(request, "pos/deposit.html", context)
+
+
+def pos_article_choose(request, article_id):
+    if request.method != "GET":
+        raise Http404
+    article = get_object_or_404(Article.objects.prefetch_related("options"), pk=article_id)
+    return render(
+        request,
+        "pos/partials/article_modal.html",
+        _article_modal_context(article, prestation_id=request.GET.get("prestation_id")),
+    )
+
+
+def pos_article_add(request):
+    if request.method != "POST":
+        raise Http404
+    article = get_object_or_404(
+        Article.objects.prefetch_related("options"),
+        pk=request.POST.get("article_id"),
+    )
+    error = None
+    quantity = 1
+    raw_quantity = request.POST.get("quantite")
+    try:
+        quantity = int(raw_quantity or 1)
+        if quantity < 1 or quantity > 999:
+            raise ValueError
+    except (TypeError, ValueError):
+        quantity = 1
+        error = "La quantité doit être comprise entre 1 et 999."
+
+    prestation_id = request.POST.get("prestation_id")
+    prestation = Prestation.objects.filter(pk=prestation_id).first() if prestation_id else None
+    option_id = request.POST.get("option_id") or None
+    option = None
+    if option_id:
+        option = ArticleOption.objects.filter(pk=option_id, article=article).first()
+        if option is None:
+            error = error or "Option invalide pour cet article."
+
+    colors = list(
+        dict.fromkeys(
+            color.strip()
+            for color in request.POST.getlist("couleurs")
+            if color.strip()
+        )
+    )
+    valid_colors = _valid_color_names()
+    if any(color not in valid_colors for color in colors):
+        error = error or "Une des couleurs sélectionnées est invalide."
+    if len(colors) > quantity:
+        error = error or "Sélectionnez au maximum une couleur par article."
+
+    if prestation is None:
+        error = error or "Choisissez une prestation."
+    elif not Tarif.objects.filter(article=article, prestation=prestation).exists():
+        error = error or f"Aucun tarif défini pour {article.nom} — {prestation.nom}."
+
+    if error is None:
+        try:
+            add_configured_line(
+                request.session,
+                article,
+                prestation,
+                quantity=quantity,
+                option=option,
+                colors=colors,
+            )
+        except ValidationError as exc:
+            error = first_error_message(exc)
+
+    if error:
+        response = render(
+            request,
+            "pos/partials/article_modal.html",
+            _article_modal_context(
+                article,
+                prestation_id=prestation_id,
+                option_id=option_id,
+                quantity=quantity,
+                colors=colors,
+                error=error,
+            ),
+        )
+        response["HX-Retarget"] = "#article-modal-content"
+        response["HX-Reswap"] = "innerHTML"
+        return response
+
+    response = _cart_response(request)
+    response["HX-Trigger"] = "articleAdded"
+    return response
 
 
 def pos_client_search(request):

@@ -10,28 +10,28 @@
 
   <nav class="side-nav" aria-label="Navigation principale">
     <div class="side-nav-label">Pilotage</div>
-    <a class="side-link {% if active_section == 'pos' %}active{% endif %}" href="{% url 'pos' %}">
-      <i class="bi bi-shop-window"></i><span>Point de vente</span>
+    <a class="side-link {% if active_section == 'pos' %}active{% endif %}" href="{% url 'pos' %}" title="Point de vente">
+      <i class="bi bi-shop-window"></i><span class="side-text">Point de vente</span>
     </a>
-    <a class="side-link {% if active_section == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
-      <i class="bi bi-speedometer2"></i><span>Tableau de bord</span>
+    <a class="side-link {% if active_section == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}" title="Tableau de bord">
+      <i class="bi bi-speedometer2"></i><span class="side-text">Tableau de bord</span>
     </a>
-    <a class="side-link {% if active_section == 'orders' %}active{% endif %}" href="{% url 'orders' %}">
-      <i class="bi bi-bag-check"></i><span>Commandes</span>
+    <a class="side-link {% if active_section == 'orders' %}active{% endif %}" href="{% url 'orders' %}" title="Commandes">
+      <i class="bi bi-bag-check"></i><span class="side-text">Commandes</span>
       {% if nav_late_count %}
         <span class="side-badge">{{ nav_late_count }}</span>
       {% endif %}
     </a>
 
     <div class="side-nav-label mt-3">Gestion</div>
-    <a class="side-link {% if active_section == 'clients' %}active{% endif %}" href="{% url 'clients' %}">
-      <i class="bi bi-people"></i><span>Clients</span>
+    <a class="side-link {% if active_section == 'clients' %}active{% endif %}" href="{% url 'clients' %}" title="Clients">
+      <i class="bi bi-people"></i><span class="side-text">Clients</span>
     </a>
-    <a class="side-link {% if active_section == 'catalog' %}active{% endif %}" href="{% url 'catalog' %}">
-      <i class="bi bi-tags"></i><span>Catalogue & tarifs</span>
+    <a class="side-link {% if active_section == 'catalog' %}active{% endif %}" href="{% url 'catalog' %}" title="Catalogue & tarifs">
+      <i class="bi bi-tags"></i><span class="side-text">Catalogue & tarifs</span>
     </a>
-    <a class="side-link {% if active_section == 'cash' %}active{% endif %}" href="{% url 'cash' %}">
-      <i class="bi bi-wallet2"></i><span>Caisse & reçus</span>
+    <a class="side-link {% if active_section == 'cash' %}active{% endif %}" href="{% url 'cash' %}" title="Caisse & reçus">
+      <i class="bi bi-wallet2"></i><span class="side-text">Caisse & reçus</span>
     </a>
   </nav>
 
