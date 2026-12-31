@@ -52,6 +52,82 @@ de passe**.
 Runtime data, secrets and local PostgreSQL files are intentionally git-ignored:
 `.env`, `.venv/`, `.pgdata/`, `staticfiles/` and `media/`.
 
+## Quick start (Ubuntu / Linux VPS, direct test server)
+
+The PowerShell scripts are for Windows. On Ubuntu 22.04/24.04 use the system
+PostgreSQL service and these commands. They assume the repository is in
+`~/laundrymate` and Python 3.10 or newer is available (`python3 --version`).
+Replace `VPS_IP` with the server's public IP.
+
+```bash
+export VPS_IP="203.0.113.10"
+read -rsp "Choose an admin password: " ADMIN_PASSWORD; echo
+DB_PASSWORD="$(openssl rand -hex 24)"
+
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip postgresql
+sudo systemctl enable --now postgresql
+
+sudo -u postgres psql -c "CREATE USER laundrymate WITH PASSWORD '$DB_PASSWORD';"
+sudo -u postgres psql -c "CREATE DATABASE laundrymate OWNER laundrymate;"
+
+cd ~/laundrymate
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cat > .env <<EOF
+DJANGO_SECRET_KEY=$(openssl rand -hex 48)
+DJANGO_DEBUG=False
+ALLOWED_HOSTS=127.0.0.1,localhost,$VPS_IP
+CSRF_TRUSTED_ORIGINS=http://127.0.0.1:8000,http://$VPS_IP:8000
+DATABASE_URL=postgresql://laundrymate:$DB_PASSWORD@127.0.0.1:5432/laundrymate
+SITE_NAME=Pressing Elegance
+SITE_TAGLINE=Gestion de pressing
+APP_NAME=LaundryMate
+SITE_BASE_URL=http://$VPS_IP:8000
+DJANGO_TIME_ZONE=Africa/Casablanca
+EOF
+
+python manage.py migrate
+python manage.py seed_catalog
+python manage.py collectstatic --noinput
+OWNER_PASSWORD="$ADMIN_PASSWORD" python manage.py create_owner --username admin
+```
+
+Open port 8000 in UFW **and** in the VPS provider's firewall/security group:
+
+```bash
+sudo ufw allow 8000/tcp
+```
+
+Start the test server (foreground first, to see errors):
+
+```bash
+.venv/bin/waitress-serve --listen=0.0.0.0:8000 config.wsgi:application
+```
+
+Then open `http://$VPS_IP:8000` and sign in as `admin` with the password you
+chose. For a server that keeps running after closing SSH:
+
+```bash
+nohup .venv/bin/waitress-serve --listen=0.0.0.0:8000 config.wsgi:application > ~/laundrymate.log 2>&1 &
+tail -f ~/laundrymate.log
+```
+
+For a safer test without opening port 8000, keep the Waitress listener on
+`127.0.0.1:8000` (and do not add the UFW rule), optionally set `SITE_BASE_URL=`
+empty in `.env`, and create an SSH tunnel from your own computer:
+
+```bash
+ssh -L 8000:127.0.0.1:8000 youruser@VPS_IP
+# Then open http://127.0.0.1:8000 locally.
+```
+
+This is an HTTP test server. Before using the app for real customers, put it
+behind HTTPS (for example Nginx + Let's Encrypt) and use strong unique
+passwords. `DEBUG` is already disabled.
+
 ## Everyday commands
 
 ```powershell
