@@ -1944,6 +1944,20 @@ textarea {
   background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
 }
 
+@media (max-width: 991.98px) {
+  .article-tile .thumb {
+    height: 100px;
+    aspect-ratio: auto;
+  }
+}
+
+@media (min-width: 1032px) {
+  .article-tile .thumb {
+    height: 140px;
+    aspect-ratio: auto;
+  }
+}
+
 .article-tile .thumb img {
   width: 100%;
   height: 100%;

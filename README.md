@@ -160,10 +160,11 @@ started the local PostgreSQL instance itself, it stops it on exit.
   it from its header to edit the pickup date/time, urgency or notes. Below
   1032 px the client card moves above the article picker and the workspace
   stacks for tablets/phones.
-- Article tiles use a centred six-column layout on tablets and desktops with
-  larger 4:3 thumbnails; all four rows of the sample grid are visible at
-  1366 × 768. Phones step down to four and then three columns so the images
-  stay readable and easy to tap.
+- Article tiles use a centred six-column layout on tablets and desktops.
+  Thumbnail height is 140px in desktop mode (from 1032px wide) and 100px on
+  phones and small tablets (up to 991.98px); the 992–1031.98px tablet band
+  keeps the fluid 4:3 fallback. Phones step down to four and then three columns
+  so the images stay readable and easy to tap.
 - **Dépôt**: select a regular client or create a walk-in client (`Passage`).
   Prestations are shown as selectable buttons. Clicking an article opens a
   modal with its variants, required genre/age picture buttons, priced
