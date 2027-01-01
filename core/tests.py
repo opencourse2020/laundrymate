@@ -721,3 +721,101 @@ class PosViewTests(LaundryTestData):
         response = self.client.post(reverse("receipt_create"), {"debut": "200"})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(RecuCarnet.objects.filter(actif=True, debut=200).exists())
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
+class CatalogueEditTests(LaundryTestData):
+    def test_prestation_can_be_edited(self):
+        response = self.client.post(
+            reverse("prestation_edit", args=[self.pressing.pk]),
+            {"nom": "Nettoyage délicat", "description": "Textiles fragiles"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.pressing.refresh_from_db()
+        self.assertEqual(self.pressing.nom, "Nettoyage délicat")
+        self.assertEqual(self.pressing.description, "Textiles fragiles")
+        page = self.client.get(reverse("catalog"), {"tab": "prestations"})
+        self.assertContains(page, "Modifier la prestation")
+        self.assertContains(page, 'id="prestation-edit-nom"')
+
+    def test_remise_can_be_edited(self):
+        remise = Remise.objects.create(
+            nom="Fidélité", description="Ancienne offre", pourcentage=Decimal("10.00")
+        )
+        response = self.client.post(
+            reverse("remise_edit", args=[remise.pk]),
+            {
+                "nom": "Fidélité Plus",
+                "description": "Nouvelle offre",
+                "pourcentage": "12.50",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        remise.refresh_from_db()
+        self.assertEqual(remise.nom, "Fidélité Plus")
+        self.assertEqual(remise.description, "Nouvelle offre")
+        self.assertEqual(remise.pourcentage, Decimal("12.50"))
+        page = self.client.get(reverse("catalog"), {"tab": "remises"})
+        self.assertContains(page, "Modifier la remise")
+        self.assertContains(page, 'id="remise-edit-nom"')
+        self.assertContains(page, 'data-pourcentage="12.50"')
+
+    def test_article_option_can_be_edited_without_losing_photo(self):
+        option = ArticleOption.objects.create(
+            article=self.shirt,
+            nom="Manches longues",
+            description="Coupe classique",
+            image="/media/options/initial.png",
+        )
+        response = self.client.post(
+            reverse("article_edit", args=[self.shirt.pk]),
+            {
+                "form_action": "edit_option",
+                "option_id": option.pk,
+                "nom": "Manches 3/4",
+                "description": "Coupe retroussée",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        option.refresh_from_db()
+        self.assertEqual(option.nom, "Manches 3/4")
+        self.assertEqual(option.description, "Coupe retroussée")
+        self.assertEqual(option.image, "/media/options/initial.png")
+
+        response = self.client.post(
+            reverse("article_edit", args=[self.shirt.pk]),
+            {
+                "form_action": "edit_option",
+                "option_id": option.pk,
+                "nom": "Manches 3/4",
+                "description": "Sans photo",
+                "remove_photo": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        option.refresh_from_db()
+        self.assertEqual(option.image, "")
+
+        page = self.client.get(reverse("article_edit", args=[self.shirt.pk]))
+        self.assertContains(page, 'id="option-edit-nom"')
+        self.assertContains(page, 'id="option-nom"')
+        self.assertContains(page, "Modifier l'option")
+
+    def test_article_option_edit_rejects_duplicate_name(self):
+        first = ArticleOption.objects.create(article=self.shirt, nom="Manches longues")
+        second = ArticleOption.objects.create(article=self.shirt, nom="Col montant")
+        response = self.client.post(
+            reverse("article_edit", args=[self.shirt.pk]),
+            {
+                "form_action": "edit_option",
+                "option_id": second.pk,
+                "nom": "manches longues",
+                "description": "Doublon",
+            },
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "existe déjà")
+        second.refresh_from_db()
+        self.assertEqual(second.nom, "Col montant")
+        self.assertEqual(second.description, "")

@@ -62,6 +62,11 @@ urlpatterns = [
     path("catalog/articles/<int:pk>/delete/", views.article_delete, name="article_delete"),
     path("catalog/prestations/new/", views.prestation_create, name="prestation_create"),
     path(
+        "catalog/prestations/<int:pk>/edit/",
+        views.prestation_edit,
+        name="prestation_edit",
+    ),
+    path(
         "catalog/prestations/<int:pk>/delete/",
         views.prestation_delete,
         name="prestation_delete",
@@ -69,6 +74,7 @@ urlpatterns = [
     path("catalog/colors/new/", views.color_create, name="color_create"),
     path("catalog/colors/<int:pk>/delete/", views.color_delete, name="color_delete"),
     path("catalog/remises/new/", views.remise_create, name="remise_create"),
+    path("catalog/remises/<int:pk>/edit/", views.remise_edit, name="remise_edit"),
     path("catalog/remises/<int:pk>/delete/", views.remise_delete, name="remise_delete"),
     path("catalog/export/csv/", views.catalog_export_csv, name="catalog_export_csv"),
     path("catalog/export/print/", views.catalog_print, name="catalog_print"),

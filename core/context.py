@@ -14,8 +14,9 @@ CLIENTS_VIEW_NAMES = {"clients", "client_detail", "client_create", "client_edit"
 CASH_VIEW_NAMES = {"cash", "cash_open", "cash_expense", "cash_close", "receipt_create",
                    "receipt_activate"}
 CATALOG_VIEW_NAMES = {"catalog", "catalog_price_cell", "article_create", "article_edit",
-                      "article_delete", "prestation_create", "prestation_delete",
-                      "color_create", "color_delete", "remise_create", "remise_delete",
+                      "article_delete", "prestation_create", "prestation_edit",
+                      "prestation_delete", "color_create", "color_delete",
+                      "remise_create", "remise_edit", "remise_delete",
                       "catalog_export_csv", "catalog_print"}
 
 

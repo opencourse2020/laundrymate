@@ -13,9 +13,12 @@ from django.utils.encoding import escape_uri_path
 from ..forms import (
     ArticleForm,
     ColorForm,
+    OptionEditForm,
     OptionForm,
+    PrestationEditForm,
     PrestationForm,
     PriceCellForm,
+    RemiseEditForm,
     RemiseForm,
     save_uploaded_image,
 )
@@ -63,8 +66,10 @@ def catalog_view(request):
         "tab": tab,
         "prestations": prestations,
         "prestation_form": PrestationForm(),
+        "prestation_edit_form": PrestationEditForm(),
         "color_form": ColorForm(),
         "remise_form": RemiseForm(),
+        "remise_edit_form": RemiseEditForm(),
         "article_count": Article.objects.count(),
         "prestation_count": len(prestations),
         "color_count": CouleurPersonnalisee.objects.count(),
@@ -160,6 +165,7 @@ def _article_context(article=None, form=None, option_form=None, option_error=Non
         "article": article,
         "form": form or ArticleForm(article=article),
         "option_form": option_form or OptionForm(),
+        "option_edit_form": OptionEditForm(),
         "option_error": option_error,
         "open_option_form": open_option_form,
     }
@@ -219,7 +225,7 @@ def article_edit(request, pk):
         option_form = OptionForm(request.POST, request.FILES)
         if option_form.is_valid():
             if ArticleOption.objects.filter(
-                article=article, nom=option_form.cleaned_data["nom"].strip()
+                article=article, nom__iexact=option_form.cleaned_data["nom"].strip()
             ).exists():
                 option_form.add_error("nom", "Cette option existe déjà pour cet article.")
             else:
@@ -244,6 +250,38 @@ def article_edit(request, pk):
                 open_option_form=True,
             ),
         )
+
+    if request.method == "POST" and action == "edit_option":
+        option = get_object_or_404(
+            ArticleOption, pk=request.POST.get("option_id"), article=article
+        )
+        edit_form = OptionEditForm(request.POST, request.FILES)
+        if edit_form.is_valid():
+            nom = edit_form.cleaned_data["nom"].strip()
+            if ArticleOption.objects.filter(
+                article=article, nom__iexact=nom
+            ).exclude(pk=option.pk).exists():
+                messages.error(request, "Cette option existe déjà pour cet article.")
+            else:
+                option.nom = nom
+                option.description = (
+                    edit_form.cleaned_data.get("description") or ""
+                ).strip()
+                if edit_form.cleaned_data.get("photo"):
+                    option.image = save_uploaded_image(
+                        edit_form.cleaned_data["photo"], "options"
+                    )
+                elif edit_form.cleaned_data.get("remove_photo"):
+                    option.image = ""
+                option.save()
+                messages.success(request, "Option mise à jour.")
+            return redirect("article_edit", pk=article.pk)
+        errors = edit_form.errors.get("nom") or edit_form.errors.get("photo")
+        messages.error(
+            request,
+            f"Option invalide : {errors[0]}" if errors else "Option invalide.",
+        )
+        return redirect("article_edit", pk=article.pk)
 
     if request.method == "POST":
         form = ArticleForm(request.POST, request.FILES, article=article)
@@ -306,6 +344,23 @@ def prestation_create(request):
     return redirect("/catalog/?tab=prestations")
 
 
+def prestation_edit(request, pk):
+    if request.method != "POST":
+        raise Http404
+    prestation = get_object_or_404(Prestation, pk=pk)
+    form = PrestationEditForm(request.POST, instance=prestation)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Prestation mise à jour.")
+    else:
+        errors = form.errors.get("nom")
+        messages.error(
+            request,
+            f"Prestation invalide : {errors[0]}" if errors else "Prestation invalide.",
+        )
+    return redirect("/catalog/?tab=prestations")
+
+
 def prestation_delete(request, pk):
     if request.method != "POST":
         raise Http404
@@ -354,6 +409,23 @@ def remise_create(request):
     if form.is_valid():
         form.save()
         messages.success(request, "Remise ajoutée.")
+    else:
+        errors = form.errors.get("nom") or form.errors.get("pourcentage")
+        messages.error(
+            request,
+            f"Remise invalide : {errors[0]}" if errors else "Remise invalide.",
+        )
+    return redirect("/catalog/?tab=remises")
+
+
+def remise_edit(request, pk):
+    if request.method != "POST":
+        raise Http404
+    remise = get_object_or_404(Remise, pk=pk)
+    form = RemiseEditForm(request.POST, instance=remise)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Remise mise à jour.")
     else:
         errors = form.errors.get("nom") or form.errors.get("pourcentage")
         messages.error(

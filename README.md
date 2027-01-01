@@ -225,7 +225,9 @@ The original price matrix is preserved as an inline-editable grid. Click a
 cell, type a price and press Enter; clear the field to remove a price. The
 same page manages article photos, variants, services, custom colours,
 percentage discounts (name, description, percentage), CSV export and a
-print/PDF-ready price list.
+print/PDF-ready price list. Existing prestations, discounts and article
+variants can be edited from their cards or option rows without deleting them;
+an article variant's photo can be kept, replaced or removed.
 
 ### Caisse & reçus
 

@@ -107,13 +107,23 @@
                 {{ option.nom }}
                 {% if option.description %}<span class="option-desc d-block">{{ option.description }}</span>{% endif %}
               </span>
-              <form method="post" action="{% url 'article_edit' article.pk %}" class="inline-form"
-                    onsubmit="return confirm('Supprimer l\'option {{ option.nom|escapejs }} ?');">
-                {% csrf_token %}
-                <input type="hidden" name="form_action" value="delete_option">
-                <input type="hidden" name="option_id" value="{{ option.pk }}">
-                <button type="submit" class="btn btn-icon danger" title="Supprimer l'option"><i class="bi bi-trash3"></i></button>
-              </form>
+              <div class="d-flex align-items-center gap-1">
+                <button type="button" class="btn btn-icon" title="Modifier l'option"
+                        data-edit-modal data-bs-toggle="modal" data-bs-target="#option-edit-modal"
+                        data-option-id="{{ option.pk }}"
+                        data-name="{{ option.nom }}"
+                        data-description="{{ option.description }}"
+                        data-edit-image="{{ option.image }}">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <form method="post" action="{% url 'article_edit' article.pk %}" class="inline-form"
+                      onsubmit="return confirm('Supprimer l\'option {{ option.nom|escapejs }} ?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="form_action" value="delete_option">
+                  <input type="hidden" name="option_id" value="{{ option.pk }}">
+                  <button type="submit" class="btn btn-icon danger" title="Supprimer l'option"><i class="bi bi-trash3"></i></button>
+                </form>
+              </div>
             </div>
           {% endfor %}
         {% else %}
@@ -153,6 +163,53 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
           <button type="submit" class="btn btn-primary">Ajouter l'option</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="option-edit-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-layers me-1 text-teal"></i>Modifier l'option</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" enctype="multipart/form-data" action="{% url 'article_edit' article.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="form_action" value="edit_option">
+        <input type="hidden" name="option_id" data-edit-field="optionId">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="{{ option_edit_form.nom.id_for_label }}">Nom de l'option *</label>
+            {{ option_edit_form.nom }}
+            {% for error in option_edit_form.nom.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ option_edit_form.description.id_for_label }}">Description</label>
+            {{ option_edit_form.description }}
+            {% for error in option_edit_form.description.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ option_edit_form.photo.id_for_label }}">Photo</label>
+            <div class="photo-preview mb-2 d-none" data-edit-image-wrap>
+              <img data-edit-image alt="Photo actuelle de l'option">
+            </div>
+            {{ option_edit_form.photo }}
+            <div class="fs-10 text-faint mt-1">JPEG, PNG ou WebP · 5 Mo maximum. Laissez vide pour conserver la photo actuelle.</div>
+            <div class="d-none mt-2" data-edit-remove-wrap>
+              <label class="d-flex align-items-center gap-2 fs-11">
+                {{ option_edit_form.remove_photo }}
+                <span>Retirer la photo actuelle</span>
+              </label>
+            </div>
+            {% for error in option_edit_form.photo.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Enregistrer l'option</button>
         </div>
       </form>
     </div>

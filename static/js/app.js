@@ -33,7 +33,45 @@ document.addEventListener("DOMContentLoaded", () => {
 
   syncAllColorForms();
   collapseClientForDesktopCart();
+  initEditModals();
 });
+
+function initEditModals() {
+  document.body.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-edit-modal]");
+    if (!trigger) return;
+    const modal = document.querySelector(trigger.dataset.bsTarget || "");
+    if (!modal) return;
+    modal.querySelectorAll("[data-edit-field]").forEach((field) => {
+      const value = trigger.dataset[field.dataset.editField] ?? "";
+      if (field.type === "checkbox") {
+        field.checked = value === "1";
+      } else {
+        field.value = value;
+      }
+    });
+    modal.querySelectorAll('input[type="file"]').forEach((input) => {
+      input.value = "";
+    });
+    const form = modal.querySelector("form");
+    if (form && trigger.dataset.editUrl) {
+      form.action = trigger.dataset.editUrl;
+    }
+    const image = modal.querySelector("[data-edit-image]");
+    if (image) {
+      const source = trigger.dataset.editImage || "";
+      if (source) {
+        image.src = source;
+      } else {
+        image.removeAttribute("src");
+      }
+      const imageWrap = modal.querySelector("[data-edit-image-wrap]");
+      if (imageWrap) imageWrap.classList.toggle("d-none", !source);
+      const removeWrap = modal.querySelector("[data-edit-remove-wrap]");
+      if (removeWrap) removeWrap.classList.toggle("d-none", !source);
+    }
+  });
+}
 
 function collapseClientForDesktopCart() {
   if (!window.matchMedia("(min-width: 1032px)").matches || !window.bootstrap) return;

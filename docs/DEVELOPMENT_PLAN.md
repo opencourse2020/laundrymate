@@ -59,7 +59,8 @@ related screens together so there are six main navigation entries:
 4. **Clients** (`/clients/`) — search, create/edit, order history and balances.
 5. **Catalogue** (`/catalog/`) — one page with tabs for the price matrix,
    articles, services, colours and percentage discounts. Inline price editing,
-   article photos, variants and CSV / print export.
+   editable prestations, discounts and article variants, article photos and
+   CSV / print export.
 6. **Caisse** (`/cash/`) — cash sessions, expenses, payment breakdown and
    receipt-book management in two tabs.
 

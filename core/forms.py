@@ -319,6 +319,12 @@ class OptionForm(StyledFormMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+        for field_name, widget_id in {
+            "nom": "option-nom",
+            "description": "option-description",
+            "photo": "option-photo",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
 
     def clean_photo(self):
         photo = self.cleaned_data.get("photo")
@@ -328,6 +334,28 @@ class OptionForm(StyledFormMixin, forms.Form):
             if photo.content_type not in {"image/jpeg", "image/png", "image/webp"}:
                 raise ValidationError("Format non accepté : utilisez JPEG, PNG ou WebP.")
         return photo
+
+
+class OptionEditForm(OptionForm):
+    remove_photo = forms.BooleanField(
+        label="Retirer la photo actuelle", required=False
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, widget_id in {
+            "nom": "option-edit-nom",
+            "description": "option-edit-description",
+            "photo": "option-edit-photo",
+            "remove_photo": "option-edit-remove-photo",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
+        for field_name, edit_field in {
+            "nom": "name",
+            "description": "description",
+            "remove_photo": "removePhoto",
+        }.items():
+            self.fields[field_name].widget.attrs["data-edit-field"] = edit_field
 
 
 class PrestationForm(StyledFormMixin, forms.ModelForm):
@@ -343,6 +371,26 @@ class PrestationForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+        for field_name, widget_id in {
+            "nom": "prestation-nom",
+            "description": "prestation-description",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
+
+
+class PrestationEditForm(PrestationForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, widget_id in {
+            "nom": "prestation-edit-nom",
+            "description": "prestation-edit-description",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
+        for field_name, edit_field in {
+            "nom": "name",
+            "description": "description",
+        }.items():
+            self.fields[field_name].widget.attrs["data-edit-field"] = edit_field
 
 
 class ColorForm(StyledFormMixin, forms.ModelForm):
@@ -358,6 +406,11 @@ class ColorForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+        for field_name, widget_id in {
+            "nom": "color-nom",
+            "hex": "color-hex",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
 
 
 class RemiseForm(StyledFormMixin, forms.ModelForm):
@@ -380,6 +433,29 @@ class RemiseForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+        for field_name, widget_id in {
+            "nom": "remise-nom",
+            "description": "remise-description",
+            "pourcentage": "remise-pourcentage",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
+
+
+class RemiseEditForm(RemiseForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field_name, widget_id in {
+            "nom": "remise-edit-nom",
+            "description": "remise-edit-description",
+            "pourcentage": "remise-edit-pourcentage",
+        }.items():
+            self.fields[field_name].widget.attrs["id"] = widget_id
+        for field_name, edit_field in {
+            "nom": "name",
+            "description": "description",
+            "pourcentage": "pourcentage",
+        }.items():
+            self.fields[field_name].widget.attrs["data-edit-field"] = edit_field
 
 
 class ReceiptBookForm(StyledFormMixin, forms.Form):
