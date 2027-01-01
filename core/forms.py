@@ -215,8 +215,31 @@ class PaymentForm(StyledFormMixin, forms.Form):
         self.style_fields()
 
 
+class AdjustmentForm(StyledFormMixin, forms.Form):
+    montant = forms.DecimalField(
+        label="Remise à appliquer (DH)",
+        min_value=0.01,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+
 class PickupPaymentForm(StyledFormMixin, forms.Form):
-    mode = forms.ChoiceField(label="Mode de paiement", choices=Paiement.Mode.choices)
+    payment_amount = forms.DecimalField(
+        label="Montant encaissé maintenant",
+        min_value=0,
+        max_digits=10,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+    )
+    mode = forms.ChoiceField(
+        label="Mode de paiement", choices=Paiement.Mode.choices, required=False
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

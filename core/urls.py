@@ -47,6 +47,11 @@ urlpatterns = [
     path("orders/<uuid:pk>/ready/", views.order_mark_ready, name="order_mark_ready"),
     path("orders/<uuid:pk>/cancel/", views.order_cancel, name="order_cancel"),
     path("orders/<uuid:pk>/pay/", views.order_add_payment, name="order_add_payment"),
+    path(
+        "orders/<uuid:pk>/adjustment/",
+        views.order_add_adjustment,
+        name="order_add_adjustment",
+    ),
 
     # Clients
     path("clients/", views.clients_view, name="clients"),

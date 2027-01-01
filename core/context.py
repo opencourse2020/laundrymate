@@ -9,7 +9,7 @@ POS_VIEW_NAMES = {"pos", "pos_client_search", "pos_client_select", "pos_client_c
                   "pos_cart_remise", "pos_article_choose", "pos_article_add",
                   "pickup", "pickup_results", "pickup_detail", "pickup_confirm"}
 ORDERS_VIEW_NAMES = {"orders", "order_detail", "order_advance_line", "order_mark_ready",
-                     "order_cancel", "order_add_payment"}
+                     "order_cancel", "order_add_payment", "order_add_adjustment"}
 CLIENTS_VIEW_NAMES = {"clients", "client_detail", "client_create", "client_edit"}
 CASH_VIEW_NAMES = {"cash", "cash_open", "cash_expense", "cash_close", "receipt_create",
                    "receipt_activate"}

@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from ..forms import CheckoutForm, QuickClientForm
+from ..forms import CheckoutForm, PickupPaymentForm, QuickClientForm
 from ..constants import GENRE_IMAGE_FILES, STANDARD_COLORS
 from ..models import (
     Article,
@@ -548,16 +548,46 @@ def _pickup_search(query: str):
         qs = base.filter(lookup).order_by("-urgence", "date_retrait_prevue")
         title = "Résultats"
     else:
-        qs = base.filter(statut=Commande.Statut.PRET).order_by("-urgence", "date_retrait_prevue")
+        qs = (
+            base.filter(lignes__statut=CommandeLigne.Statut.PRET)
+            .distinct()
+            .order_by("-urgence", "date_retrait_prevue")
+        )
         title = "Prêtes au retrait"
     return list(qs[:20]), title
 
 
-def _pickup_detail_context(order, error=None):
+def _pickup_detail_context(order, error=None, pickup_form=None, selected_line_ids=None):
+    if pickup_form is None:
+        pickup_form = PickupPaymentForm(
+            initial={
+                "payment_amount": order.reste_a_payer,
+                "mode": Paiement.Mode.ESPECES,
+            }
+        )
+    ready_lines = [
+        line
+        for line in order.lignes.all()
+        if line.statut == CommandeLigne.Statut.PRET
+    ]
+    if selected_line_ids is None:
+        selected_line_ids = [line.pk for line in ready_lines]
+    else:
+        normalized = set()
+        for value in selected_line_ids:
+            try:
+                normalized.add(int(value))
+            except (TypeError, ValueError):
+                continue
+        selected_line_ids = normalized
     return {
         "order": order,
         "error": error,
         "remaining": order.reste_a_payer,
+        "pickup_form": pickup_form,
+        "selected_line_ids": selected_line_ids,
+        "ready_count": len(ready_lines),
+        "client_est_passage": order.client.is_passage,
         "mode_choices": Paiement.Mode.choices,
     }
 
@@ -570,10 +600,19 @@ def pickup_view(request):
     if order_ref:
         selected_order = (
             Commande.objects.select_related("client")
-            .prefetch_related("lignes__article", "lignes__prestation", "paiements")
+            .prefetch_related(
+                "lignes__article",
+                "lignes__prestation",
+                "lignes__article_option",
+                "paiements",
+                "ajustements_retrait",
+            )
             .filter(pk=order_ref)
             .first()
         )
+    selected_pickup_context = (
+        _pickup_detail_context(selected_order) if selected_order else None
+    )
     done_order = None
     done = request.GET.get("done")
     if done:
@@ -591,6 +630,7 @@ def pickup_view(request):
             "result_title": result_title,
             "query": query,
             "selected_order": selected_order,
+            "selected_pickup_context": selected_pickup_context,
             "done_order": done_order,
             "mode_choices": Paiement.Mode.choices,
         },
@@ -609,7 +649,13 @@ def pickup_results(request):
 
 def pickup_detail(request, pk):
     order = get_object_or_404(
-        Commande.objects.select_related("client").prefetch_related("lignes__article", "lignes__prestation", "paiements"),
+        Commande.objects.select_related("client").prefetch_related(
+            "lignes__article",
+            "lignes__prestation",
+            "lignes__article_option",
+            "paiements",
+            "ajustements_retrait",
+        ),
         pk=pk,
     )
     return render(request, "pos/partials/pickup_detail.html", _pickup_detail_context(order))
@@ -619,18 +665,27 @@ def pickup_confirm(request, pk):
     if request.method != "POST":
         raise Http404
     order = get_object_or_404(
-        Commande.objects.select_related("client").prefetch_related("lignes__article", "lignes__prestation"),
+        Commande.objects.select_related("client").prefetch_related(
+            "lignes__article", "lignes__prestation", "lignes__article_option"
+        ),
         pk=pk,
     )
-    mode = request.POST.get("mode") or None
-    try:
-        order = pickup_order(order, mode=mode, user=request.user)
-    except ValidationError as exc:
-        order = get_object_or_404(
-            Commande.objects.select_related("client").prefetch_related("lignes__article", "lignes__prestation"),
-            pk=pk,
+    data = request.POST.copy()
+    if "payment_amount" not in data:
+        data["payment_amount"] = str(order.reste_a_payer)
+    pickup_form = PickupPaymentForm(data)
+    if not pickup_form.is_valid():
+        selected_ids = (
+            request.POST.getlist("line_ids")
+            if request.POST.get("selection_submitted")
+            else None
         )
-        context = _pickup_detail_context(order, first_error_message(exc))
+        context = _pickup_detail_context(
+            order,
+            error="Vérifiez le montant et le mode de paiement.",
+            pickup_form=pickup_form,
+            selected_line_ids=selected_ids,
+        )
         if is_htmx(request):
             return render(request, "pos/partials/pickup_detail.html", context)
         return render(
@@ -641,12 +696,60 @@ def pickup_confirm(request, pk):
                 "result_title": "Prêtes au retrait",
                 "query": "",
                 "selected_order": order,
+                "selected_pickup_context": context,
                 "done_order": None,
                 "mode_choices": Paiement.Mode.choices,
                 "error": context["error"],
             },
         )
-    messages.success(request, f"Commande {order.numero} retirée.")
+    line_ids = request.POST.getlist("line_ids") if request.POST.get("selection_submitted") else None
+    mode = pickup_form.cleaned_data.get("mode") or None
+    try:
+        order = pickup_order(
+            order,
+            mode=mode,
+            user=request.user,
+            line_ids=line_ids,
+            payment_amount=pickup_form.cleaned_data.get("payment_amount"),
+        )
+    except ValidationError as exc:
+        order = get_object_or_404(
+            Commande.objects.select_related("client").prefetch_related(
+                "lignes__article", "lignes__prestation", "lignes__article_option"
+            ),
+            pk=pk,
+        )
+        context = _pickup_detail_context(
+            order,
+            first_error_message(exc),
+            pickup_form=pickup_form,
+            selected_line_ids=line_ids,
+        )
+        if is_htmx(request):
+            return render(request, "pos/partials/pickup_detail.html", context)
+        return render(
+            request,
+            "pos/pickup.html",
+            {
+                "results": _pickup_search("")[0],
+                "result_title": "Prêtes au retrait",
+                "query": "",
+                "selected_order": order,
+                "selected_pickup_context": context,
+                "done_order": None,
+                "mode_choices": Paiement.Mode.choices,
+                "error": context["error"],
+            },
+        )
+    if order.est_partiel:
+        messages.success(request, f"Retrait partiel de {order.numero} enregistré.")
+    elif order.reste_a_payer > 0:
+        messages.success(
+            request,
+            f"Commande {order.numero} retirée ; un solde reste à recouvrer.",
+        )
+    else:
+        messages.success(request, f"Commande {order.numero} retirée.")
     url = f"{reverse('pickup')}?done={order.tracking_uuid}"
     if is_htmx(request):
         return htmx_redirect(url)

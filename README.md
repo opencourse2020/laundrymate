@@ -190,12 +190,22 @@ started the local PostgreSQL instance itself, it stops it on exit.
   percentage and amount on the order.
 - The final ticket is printable in 80 mm format, contains a tracking QR code
   and prints each line's option, genre/age and colour values without the
-  “Option”/“Couleur” labels, plus the display number.
+  “Option”/“Couleur” labels, plus the display number and any pickup adjustment.
 - On phones and tablets, matching bottom padding keeps the final **Valider le
   dépôt** and **Passer au retrait** actions fully above the fixed navigation.
 - **Retrait** tab: search by order number, display number, client name, phone or
   receipt number. Verify the items, collect any balance and validate the
   pickup.
+- At pickup, only articles marked **Prêt** can be selected; an order can be
+  delivered in several visits. The order stays open as **Partiellement retiré**
+  and keeps its display number until every article has been delivered.
+- Partial payment at pickup is allowed for **Particulier** and **Professionnel**
+  clients; the remaining balance stays attached to the order and their client
+  account. **Passage** clients must settle the full balance at pickup.
+- The Payments section of the order page includes an **Ajustement au retrait**
+  form. Each adjustment is recorded with the staff username and timestamp,
+  reduces the total and the balance, and is capped at the remaining balance so
+  already-collected payments are never refunded automatically.
 
 ### Tableau de bord
 
@@ -210,8 +220,9 @@ Search and filter orders. The detail page handles:
 
 - line-by-line production steps (`Reçu → Lavage → Repassage → Prêt`);
 - marking all items ready;
-- partial payments and payment history;
-- cancellation of unpaid orders;
+- partial payments, pickup adjustments with actor/timestamp history and
+  outstanding balances;
+- cancellation of unpaid orders that still have no delivered articles;
 - the printable ticket and a direct link to pickup.
 
 ### Clients

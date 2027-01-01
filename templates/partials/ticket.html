@@ -52,6 +52,9 @@
   {% if order.extra_remise %}
     <div class="ticket-row"><span>Extra-Remise</span><span>-{{ order.extra_remise|money }}</span></div>
   {% endif %}
+  {% if order.montant_ajustement %}
+    <div class="ticket-row"><span>Ajustement au retrait</span><span>-{{ order.montant_ajustement|money }}</span></div>
+  {% endif %}
   <div class="ticket-total"><span>TOTAL</span><span>{{ order.montant_total|money }}</span></div>
   <div class="ticket-row"><span>Payé</span><span>{{ order.montant_paye|money }}</span></div>
   <div class="ticket-row bold"><span>Reste à payer</span><span>{{ order.reste_a_payer|money }}</span></div>

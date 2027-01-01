@@ -49,7 +49,7 @@
     </div>
     <div class="pos-panel-body" id="pickup-detail">
       {% if selected_order %}
-        {% include "pos/partials/pickup_detail.html" with order=selected_order remaining=selected_order.reste_a_payer %}
+        {% include "pos/partials/pickup_detail.html" with order=selected_order remaining=selected_order.reste_a_payer pickup_form=selected_pickup_context.pickup_form selected_line_ids=selected_pickup_context.selected_line_ids ready_count=selected_pickup_context.ready_count client_est_passage=selected_pickup_context.client_est_passage %}
       {% else %}
         <div class="empty-state py-5">
           <i class="bi bi-box-seam"></i>
@@ -71,7 +71,7 @@
             <span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width:32px;height:32px;background:#d1fae5;color:#047857;">
               <i class="bi bi-check-lg"></i>
             </span>
-            <h2 class="modal-title">Retrait validé</h2>
+            <h2 class="modal-title">{% if done_order.est_partiel %}Retrait partiel enregistré{% else %}Retrait validé{% endif %}</h2>
           </div>
           <div class="fs-11 text-faint mt-1">Commande {{ done_order.numero }}</div>
         </div>
@@ -88,6 +88,18 @@
             <div class="label">Total</div>
             <div class="value">{{ done_order.montant_total|money }}</div>
           </div>
+          {% if done_order.est_partiel %}
+            <div>
+              <div class="label">Articles restants</div>
+              <div class="value">{{ done_order.lignes_restantes }}</div>
+            </div>
+          {% endif %}
+          {% if done_order.reste_a_payer > 0 %}
+            <div>
+              <div class="label">Reste à recouvrer</div>
+              <div class="value text-rose">{{ done_order.reste_a_payer|money }}</div>
+            </div>
+          {% endif %}
         </div>
       </div>
       <div class="modal-footer no-print">

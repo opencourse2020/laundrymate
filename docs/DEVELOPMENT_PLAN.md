@@ -48,7 +48,9 @@ related screens together so there are six main navigation entries:
      picture buttons and one-row colour palette with an **Autres couleurs**
      control.
    - **Retrait** tab: search by order number, display number, client or phone,
-     verify items, collect the balance and mark the order picked up.
+     verify items, collect full or partial payment and mark ready articles as
+     picked up. The order stays partially open until every line is delivered;
+     remaining client balances can be recovered from the order page.
 2. **Tableau de bord** (`/dashboard/`) — one operational dashboard: daily
    revenue, deposits, active/ready/late/unpaid counts, production queue,
    ready-for-pickup list, seven-day payment chart, top services and quick
@@ -85,8 +87,10 @@ Secondary supporting screens:
 - `Remise`: catalogue percentage discount with name, description and percentage.
 - `Commande`: unique number, reusable 4-digit display number, client,
   deposit/pickup dates, status, urgent flag, notes, selected `Remise`, its
-  name/percentage/amount snapshots, `Extra-Remise` amount, computed total, paid
-  amount, tracking UUID.
+  name/percentage/amount snapshots, `Extra-Remise` amount, pickup adjustment
+  amount, computed total, paid amount, tracking UUID.
+- `AjustementRetrait`: order, discount amount, staff user and username snapshot,
+  timestamp.
 - `CommandeLigne`: order, article, optional variant snapshot, genre/age, service,
   unit price snapshot, quantity, reserves, colours, production status,
   timestamps.
@@ -190,8 +194,8 @@ changes never rewrite past tickets. Totals are recalculated server-side.
 - Fresh setup completes from an empty workspace with one command.
 - All routes are usable at 1366 × 768; the desktop POS does not scroll as a page.
 - Django tests cover auth, catalogue pricing and discounts, order creation,
-  display-number allocation/release, payments, pickup, cash totals and receipt
-  numbering.
+  display-number allocation/release, payments, partial pickup, pickup
+  adjustments, cash totals and receipt numbering.
 - `python manage.py check`, migrations and the test suite pass.
 - A smoke run confirms login, dashboard, POS checkout, pickup and public
   tracking against PostgreSQL.

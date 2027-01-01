@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    AjustementRetrait,
     Article,
     ArticleOption,
     AuditLog,
@@ -67,7 +68,14 @@ class CommandeAdmin(admin.ModelAdmin):
     list_display = ("affichage", "numero", "client", "statut", "urgence", "montant_total", "montant_paye", "date_retrait_prevue")
     list_filter = ("statut", "urgence")
     search_fields = ("affichage", "numero", "client__nom", "client__telephone")
-    readonly_fields = ("affichage", "numero", "montant_total", "montant_paye", "tracking_uuid")
+    readonly_fields = (
+        "affichage",
+        "numero",
+        "montant_ajustement",
+        "montant_total",
+        "montant_paye",
+        "tracking_uuid",
+    )
     inlines = [CommandeLigneInline]
 
 
@@ -83,6 +91,12 @@ class PaiementAdmin(admin.ModelAdmin):
     list_display = ("commande", "montant", "mode", "date_paiement")
     list_filter = ("mode",)
     search_fields = ("commande__numero",)
+
+
+@admin.register(AjustementRetrait)
+class AjustementRetraitAdmin(admin.ModelAdmin):
+    list_display = ("commande", "montant", "utilisateur_nom", "date_ajustement")
+    search_fields = ("commande__numero", "utilisateur_nom")
 
 
 @admin.register(CaisseSession)

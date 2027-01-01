@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.urls import reverse
@@ -181,6 +182,9 @@ class Commande(models.Model):
     extra_remise = models.DecimalField(
         "extra-remise", max_digits=10, decimal_places=2, default=0
     )
+    montant_ajustement = models.DecimalField(
+        "ajustement au retrait", max_digits=10, decimal_places=2, default=0
+    )
     montant_total = models.DecimalField("montant total", max_digits=10, decimal_places=2, default=0)
     montant_paye = models.DecimalField("montant payé", max_digits=10, decimal_places=2, default=0)
 
@@ -203,6 +207,10 @@ class Commande(models.Model):
             models.CheckConstraint(
                 condition=models.Q(remise_montant__gte=0),
                 name="commande_remise_montant_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(montant_ajustement__gte=0),
+                name="commande_ajustement_positive",
             ),
             models.CheckConstraint(
                 condition=models.Q(montant_total__gte=0), name="commande_total_positif"
@@ -232,7 +240,12 @@ class Commande(models.Model):
 
     @property
     def sous_total(self):
-        return self.montant_total + self.extra_remise + self.remise_montant
+        return (
+            self.montant_total
+            + self.extra_remise
+            + self.remise_montant
+            + self.montant_ajustement
+        )
 
     @property
     def est_retire(self) -> bool:
@@ -244,7 +257,26 @@ class Commande(models.Model):
 
     @property
     def est_actif(self) -> bool:
-        return self.statut in {self.Statut.RECU, self.Statut.PRODUCTION, self.Statut.PRET}
+        return self.statut in {
+            self.Statut.RECU,
+            self.Statut.PRODUCTION,
+            self.Statut.PRET,
+            self.Statut.PARTIEL,
+        }
+
+    @property
+    def est_partiel(self) -> bool:
+        return self.statut == self.Statut.PARTIEL
+
+    @property
+    def a_des_lignes_retirees(self) -> bool:
+        return self.lignes.filter(statut=CommandeLigne.Statut.RETIRE).exists()
+
+    @property
+    def a_des_lignes_a_preparer(self) -> bool:
+        return self.lignes.exclude(
+            statut__in=[CommandeLigne.Statut.PRET, CommandeLigne.Statut.RETIRE]
+        ).exists()
 
     @property
     def affichage_display(self) -> str:
@@ -287,6 +319,12 @@ class Commande(models.Model):
     @property
     def lignes_total(self) -> int:
         return len(self.lignes.all())
+
+    @property
+    def lignes_restantes(self) -> int:
+        return sum(
+            1 for line in self.lignes.all() if line.statut != CommandeLigne.Statut.RETIRE
+        )
 
     @property
     def progression(self) -> int:
@@ -394,6 +432,34 @@ class Paiement(models.Model):
 
     def __str__(self) -> str:
         return f"{self.commande} · {self.montant}"
+
+
+class AjustementRetrait(models.Model):
+    commande = models.ForeignKey(
+        Commande, on_delete=models.CASCADE, related_name="ajustements_retrait"
+    )
+    montant = models.DecimalField("montant de la remise", max_digits=10, decimal_places=2)
+    utilisateur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ajustements_retrait",
+    )
+    utilisateur_nom = models.CharField("utilisateur", max_length=150)
+    date_ajustement = models.DateTimeField("date de l'ajustement", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date_ajustement"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(montant__gt=0),
+                name="ajustement_retrait_montant_positif",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.commande} · ajustement {self.montant}"
 
 
 class CaisseSession(models.Model):

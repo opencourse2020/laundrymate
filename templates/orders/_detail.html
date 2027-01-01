@@ -95,7 +95,15 @@
     <div class="card">
       <div class="card-header"><i class="bi bi-cash-stack me-1 text-teal"></i>Paiements</div>
       <div class="card-body">
-        {% if order.est_actif and remaining > 0 and payment_form %}
+        {% if order.est_retire and remaining > 0 %}
+          <div class="alert alert-warning py-2 px-3 fs-11">
+            <i class="bi bi-wallet2 me-1"></i>
+            Reste à recouvrer sur le compte de
+            <a href="{% url 'client_detail' order.client_id %}">{{ order.client.display_name }}</a> :
+            <strong>{{ remaining|money }}</strong>
+          </div>
+        {% endif %}
+        {% if remaining > 0 and not order.est_annule and payment_form %}
           <form method="post" action="{% url 'order_add_payment' order.pk %}"
                 class="mb-3" hx-post="{% url 'order_add_payment' order.pk %}"
                 hx-target="#order-detail" hx-swap="innerHTML">
@@ -118,8 +126,39 @@
             <div class="fs-10 text-faint mt-1">Reste à payer : {{ remaining|money }}</div>
           </form>
         {% endif %}
-        {% if order.paiements.all %}
+        {% if remaining > 0 and not order.est_annule and adjustment_form %}
+          <div class="pickup-adjustment-box mb-3">
+            <div class="section-title mb-1"><i class="bi bi-percent me-1"></i>Ajustement au retrait</div>
+            <form method="post" action="{% url 'order_add_adjustment' order.pk %}"
+                  hx-post="{% url 'order_add_adjustment' order.pk %}"
+                  hx-target="#order-detail" hx-swap="innerHTML">
+              {% csrf_token %}
+              <div class="row g-2 align-items-end">
+                <div class="col-8">
+                  <label class="form-label" for="{{ adjustment_form.montant.id_for_label }}">{{ adjustment_form.montant.label }}</label>
+                  {{ adjustment_form.montant }}
+                  {% for message in adjustment_form.montant.errors %}<div class="field-error">{{ message }}</div>{% endfor %}
+                </div>
+                <div class="col-4">
+                  <button type="submit" class="btn btn-outline-primary w-100">
+                    <i class="bi bi-percent me-1"></i>Appliquer
+                  </button>
+                </div>
+              </div>
+              <div class="fs-10 text-faint mt-1">Réduit le total et le reste à payer ; les paiements déjà encaissés ne sont pas remboursés.</div>
+            </form>
+          </div>
+        {% endif %}
+        {% if order.paiements.all or order.ajustements_retrait.all %}
           <div class="payment-history">
+            {% for adjustment in order.ajustements_retrait.all %}
+              <div class="payment-row adjustment-row">
+                <span class="left">
+                  Ajustement au retrait · par {{ adjustment.utilisateur_nom }} · {{ adjustment.date_ajustement|date:"d/m/Y H:i" }}
+                </span>
+                <span class="right">-{{ adjustment.montant|money }}</span>
+              </div>
+            {% endfor %}
             {% for payment in order.paiements.all %}
               <div class="payment-row">
                 <span class="left">{{ payment.date_paiement|date:"d/m/Y H:i" }} · {{ payment.get_mode_display }}</span>
@@ -149,6 +188,9 @@
           {% if order.extra_remise %}
             <div class="row-line"><span>Extra-Remise</span><span>-{{ order.extra_remise|money }}</span></div>
           {% endif %}
+          {% if order.montant_ajustement %}
+            <div class="row-line"><span>Ajustement au retrait</span><span>-{{ order.montant_ajustement|money }}</span></div>
+          {% endif %}
           <div class="row-line strong"><span>Total</span><span>{{ order.montant_total|money }}</span></div>
           <div class="row-line"><span>Payé</span><span class="text-emerald">{{ order.montant_paye|money }}</span></div>
           <div class="row-line strong"><span>Reste à payer</span><span class="{% if remaining > 0 %}text-rose{% else %}text-emerald{% endif %}">{{ remaining|money }}</span></div>
@@ -156,7 +198,7 @@
 
         {% if order.est_actif %}
           <div class="order-actions mb-3">
-            {% if order.statut != "pret" %}
+            {% if order.a_des_lignes_a_preparer %}
               <button type="button" class="btn btn-primary btn-sm"
                       hx-post="{% url 'order_mark_ready' order.pk %}"
                       hx-target="#order-detail"
@@ -164,7 +206,7 @@
                 <i class="bi bi-check2-all me-1"></i>Tout marquer prêt
               </button>
             {% endif %}
-            {% if order.montant_paye == 0 %}
+            {% if order.montant_paye == 0 and not order.a_des_lignes_retirees %}
               <button type="button" class="btn btn-danger-soft btn-sm"
                       hx-post="{% url 'order_cancel' order.pk %}"
                       hx-target="#order-detail"
@@ -182,7 +224,14 @@
           </a>
         {% endif %}
         {% if order.est_retire %}
-          <div class="alert alert-success py-2 px-3 fs-11 mb-0"><i class="bi bi-check-circle me-1"></i>Commande retirée et clôturée.</div>
+          <div class="alert alert-success py-2 px-3 fs-11 mb-0">
+            <i class="bi bi-check-circle me-1"></i>
+            {% if remaining > 0 %}
+              Commande retirée. Solde à recouvrer sur le compte de {{ order.client.display_name }}.
+            {% else %}
+              Commande retirée et clôturée.
+            {% endif %}
+          </div>
         {% elif order.est_annule %}
           <div class="alert alert-danger py-2 px-3 fs-11 mb-0"><i class="bi bi-x-circle me-1"></i>Commande annulée.</div>
         {% endif %}

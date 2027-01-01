@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
+    AjustementRetrait,
     Article,
     ArticleOption,
     CaisseSession,
@@ -26,6 +27,7 @@ from .models import (
 from .services import (
     add_expense,
     advance_line,
+    apply_pickup_adjustment,
     cancel_order,
     close_cash_session,
     create_order,
@@ -819,3 +821,190 @@ class CatalogueEditTests(LaundryTestData):
         second.refresh_from_db()
         self.assertEqual(second.nom, "Col montant")
         self.assertEqual(second.description, "")
+
+
+@override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
+class PickupFlexibilityTests(LaundryTestData):
+    def test_adjustment_records_actor_and_caps_at_remaining(self):
+        order = self.make_order(
+            payment_amount=Decimal("5.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        adjustment = apply_pickup_adjustment(
+            order, Decimal("4.00"), user=self.owner
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.montant_total, Decimal("11.00"))
+        self.assertEqual(order.montant_ajustement, Decimal("4.00"))
+        self.assertEqual(order.reste_a_payer, Decimal("6.00"))
+        self.assertEqual(order.sous_total, Decimal("15.00"))
+        self.assertEqual(adjustment.utilisateur, self.owner)
+        self.assertEqual(adjustment.utilisateur_nom, "owner")
+        self.assertIsNotNone(adjustment.date_ajustement)
+
+        with self.assertRaises(ValidationError):
+            apply_pickup_adjustment(order, Decimal("7.00"), user=self.owner)
+        order.refresh_from_db()
+        self.assertEqual(order.montant_total, Decimal("11.00"))
+        self.assertEqual(AjustementRetrait.objects.count(), 1)
+
+        request = RequestFactory().get("/", HTTP_HOST="localhost")
+        html = render_to_string(
+            "partials/ticket.html",
+            {"order": order, "request": request, "print_only": True},
+        )
+        self.assertIn("Ajustement au retrait", html)
+        self.assertIn("-4,00 DH", html)
+
+    def test_order_page_adjustment_is_attributed_and_visible(self):
+        order = self.make_order(
+            payment_amount=Decimal("5.00"), payment_mode=Paiement.Mode.ESPECES
+        )
+        response = self.client.post(
+            reverse("order_add_adjustment", args=[order.pk]),
+            {"montant": "4"},
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.montant_total, Decimal("11.00"))
+        self.assertEqual(order.montant_ajustement, Decimal("4.00"))
+        page = self.client.get(reverse("order_detail", args=[order.pk]))
+        self.assertContains(page, "Ajustement au retrait")
+        self.assertContains(page, "par owner")
+
+    def test_pickup_view_can_deliver_partial_articles_and_take_partial_payment(self):
+        order = self.make_order(
+            cart_lines=[self.line(), self.line(prestation=self.washing)]
+        )
+        mark_order_ready(order)
+        lines = list(order.lignes.order_by("pk"))
+        response = self.client.post(
+            reverse("pickup_confirm", args=[order.pk]),
+            {
+                "selection_submitted": "1",
+                "line_ids": [str(lines[0].pk)],
+                "payment_amount": "5.00",
+                "mode": Paiement.Mode.ESPECES,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        lines[0].refresh_from_db()
+        lines[1].refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.PARTIEL)
+        self.assertEqual(order.montant_paye, Decimal("5.00"))
+        self.assertEqual(lines[0].statut, CommandeLigne.Statut.RETIRE)
+        self.assertEqual(lines[1].statut, CommandeLigne.Statut.PRET)
+        results = self.client.get(reverse("pickup_results"))
+        self.assertContains(results, order.numero)
+
+        response = self.client.post(
+            reverse("pickup_confirm", args=[order.pk]),
+            {
+                "selection_submitted": "1",
+                "line_ids": [str(lines[1].pk)],
+                "payment_amount": "20.00",
+                "mode": Paiement.Mode.ESPECES,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.RETIRE)
+        self.assertEqual(order.montant_paye, Decimal("25.00"))
+        self.assertFalse(
+            order.lignes.exclude(statut=CommandeLigne.Statut.RETIRE).exists()
+        )
+
+    def test_selected_articles_must_be_ready(self):
+        order = self.make_order(
+            cart_lines=[self.line(), self.line(prestation=self.washing)]
+        )
+        line = order.lignes.first()
+        with self.assertRaisesMessage(ValidationError, "Seuls les articles prêts"):
+            pickup_order(
+                order,
+                line_ids=[line.pk],
+                payment_amount=order.reste_a_payer,
+            )
+
+    def test_passage_client_must_pay_in_full(self):
+        order = self.make_order(client=self.walkin)
+        mark_order_ready(order)
+        line = order.lignes.get()
+        with self.assertRaisesMessage(ValidationError, "client de passage"):
+            pickup_order(
+                order,
+                mode=Paiement.Mode.ESPECES,
+                line_ids=[line.pk],
+                payment_amount=Decimal("5.00"),
+            )
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.PRET)
+        self.assertEqual(order.montant_paye, Decimal("0.00"))
+
+    def test_regular_client_keeps_balance_after_retirement_and_can_recover(self):
+        order = self.make_order()
+        mark_order_ready(order)
+        line = order.lignes.get()
+        pickup_order(
+            order,
+            mode=Paiement.Mode.ESPECES,
+            line_ids=[line.pk],
+            payment_amount=Decimal("5.00"),
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.RETIRE)
+        self.assertEqual(order.reste_a_payer, Decimal("10.00"))
+
+        client_page = self.client.get(
+            reverse("client_detail", args=[self.customer.pk])
+        )
+        self.assertContains(client_page, "10,00 DH")
+        page = self.client.get(reverse("order_detail", args=[order.pk]))
+        self.assertContains(page, "Reste à recouvrer sur le compte de")
+        self.assertContains(page, "Ajustement au retrait")
+        self.assertContains(page, 'name="amount"')
+
+        response = self.client.post(
+            reverse("order_add_adjustment", args=[order.pk]),
+            {"montant": "2"},
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.montant_total, Decimal("13.00"))
+        self.assertEqual(order.montant_ajustement, Decimal("2.00"))
+        self.assertEqual(order.reste_a_payer, Decimal("8.00"))
+
+        response = self.client.post(
+            reverse("order_add_payment", args=[order.pk]),
+            {"amount": "8", "mode": Paiement.Mode.ESPECES},
+        )
+        self.assertEqual(response.status_code, 302)
+        order.refresh_from_db()
+        self.assertEqual(order.montant_paye, Decimal("13.00"))
+        self.assertEqual(order.reste_a_payer, Decimal("0.00"))
+
+    def test_partial_pickup_does_not_restore_lines_or_allow_cancellation(self):
+        order = self.make_order(
+            cart_lines=[self.line(), self.line(prestation=self.washing)]
+        )
+        mark_order_ready(order)
+        lines = list(order.lignes.order_by("pk"))
+        pickup_order(
+            order,
+            line_ids=[lines[0].pk],
+            payment_amount=Decimal("0.00"),
+        )
+        order.refresh_from_db()
+        lines[0].refresh_from_db()
+        lines[1].refresh_from_db()
+        self.assertEqual(order.statut, Commande.Statut.PARTIEL)
+        self.assertEqual(order.montant_paye, Decimal("0.00"))
+        self.assertEqual(lines[0].statut, CommandeLigne.Statut.RETIRE)
+
+        mark_order_ready(order)
+        lines[0].refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(lines[0].statut, CommandeLigne.Statut.RETIRE)
+        self.assertEqual(order.statut, Commande.Statut.PARTIEL)
+        with self.assertRaises(ValidationError):
+            cancel_order(order)

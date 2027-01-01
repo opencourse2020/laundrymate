@@ -1,4 +1,4 @@
-{% load ui %}
+{% load ui l10n %}
 <div class="pickup-detail">
   <div class="pickup-display-number">
     <span class="label">Numéro d'affichage</span>
@@ -26,10 +26,20 @@
     <div class="alert alert-warning py-2 px-3 fs-11 mb-0">
       <i class="bi bi-info-circle me-1"></i>Cette commande est annulée.
     </div>
+  {% elif not ready_count %}
+    <div class="alert alert-warning py-2 px-3 fs-11 mb-0">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      Aucun article n'est encore prêt sur cette commande.
+    </div>
+  {% elif order.est_partiel %}
+    <div class="alert alert-info py-2 px-3 fs-11 mb-0">
+      <i class="bi bi-info-circle me-1"></i>
+      Retrait partiel en cours : les articles déjà remis sont conservés et les autres restent dans la commande.
+    </div>
   {% elif order.statut != "pret" %}
     <div class="alert alert-warning py-2 px-3 fs-11 mb-0">
       <i class="bi bi-exclamation-triangle me-1"></i>
-      Cette commande n'est pas encore marquée prête. Vérifiez les articles avant de valider le retrait.
+      Certains articles ne sont pas encore prêts. Seuls les articles prêts seront remis aujourd'hui.
     </div>
   {% endif %}
 
@@ -47,17 +57,29 @@
   </div>
 
   <div>
-    <div class="section-title mb-2">Vérification des articles</div>
+    <div class="section-title mb-1">Vérification des articles</div>
+    {% if ready_count %}
+      <div class="fs-10 text-faint mb-2">Cochez les articles remis maintenant. Les lignes non prêtes restent dans la commande.</div>
+    {% endif %}
     <div class="pickup-items">
       {% for line in order.lignes.all %}
-        <div class="pickup-item">
-          <i class="bi bi-check2-circle"></i>
+        <div class="pickup-item {% if line.statut == 'pret' %}is-ready{% elif line.statut == 'retire' %}is-delivered{% else %}is-pending{% endif %}">
+          {% if line.statut == "pret" %}
+            <input class="form-check-input pickup-line-check" type="checkbox" name="line_ids"
+                   value="{{ line.pk }}" form="pickup-form"
+                   {% if line.pk in selected_line_ids %}checked{% endif %}>
+          {% elif line.statut == "retire" %}
+            <i class="bi bi-check2-all"></i>
+          {% else %}
+            <i class="bi bi-hourglass-split"></i>
+          {% endif %}
           <span>{{ line.quantite }}x {{ line.article.nom }}{% if line.article_option_nom %} ({{ line.article_option_nom }}){% endif %}</span>
           <span class="service">
             {{ line.prestation.nom }}
             {% if line.genre %} · {{ line.get_genre_display }}{% endif %}
             {% if line.couleur %} · {{ line.couleur }}{% endif %}
           </span>
+          <span class="status-badge {{ line.statut_css }}">{{ line.get_statut_display }}</span>
         </div>
       {% endfor %}
     </div>
@@ -65,28 +87,41 @@
 
   <div class="order-totals">
     <div class="row-line"><span>Total commande</span><span>{{ order.montant_total|money }}</span></div>
+    {% if order.montant_ajustement %}
+      <div class="row-line"><span>Ajustement au retrait</span><span>-{{ order.montant_ajustement|money }}</span></div>
+    {% endif %}
     <div class="row-line"><span>Déjà payé</span><span class="text-emerald">{{ order.montant_paye|money }}</span></div>
     <div class="row-line strong"><span>Reste à encaisser</span><span class="{% if remaining > 0 %}text-rose{% else %}text-emerald{% endif %}">{{ remaining|money }}</span></div>
   </div>
 
-  {% if not order.est_retire and not order.est_annule %}
-    <form class="pickup-pay"
+  {% if not order.est_retire and not order.est_annule and ready_count %}
+    <form class="pickup-pay" id="pickup-form"
           hx-post="{% url 'pickup_confirm' order.pk %}"
           hx-target="#pickup-detail"
           hx-swap="innerHTML"
-          hx-confirm="Confirmer le retrait de la commande {{ order.numero }} ?">
+          hx-confirm="Confirmer le retrait des articles sélectionnés de la commande {{ order.numero }} ?">
       {% csrf_token %}
+      <input type="hidden" name="selection_submitted" value="1">
       {% if remaining > 0 %}
         <div class="d-flex align-items-center justify-content-between mb-2">
           <span class="balance-label">Solde à encaisser</span>
           <span class="balance">{{ remaining|money }}</span>
         </div>
-        <label class="form-label" for="pickup-mode">Mode de paiement</label>
-        <select id="pickup-mode" name="mode" class="form-select form-select-sm mb-3" required>
-          {% for mode, label in mode_choices %}
-            <option value="{{ mode }}">{{ label }}</option>
-          {% endfor %}
-        </select>
+        {% if client_est_passage %}
+          <input type="hidden" name="payment_amount" value="{{ remaining|unlocalize }}">
+          <div class="alert alert-light border py-2 px-3 fs-11 mb-2">
+            Client de passage : le règlement intégral est requis.
+          </div>
+        {% else %}
+          <label class="form-label" for="{{ pickup_form.payment_amount.id_for_label }}">{{ pickup_form.payment_amount.label }}</label>
+          {{ pickup_form.payment_amount }}
+          {% for message in pickup_form.payment_amount.errors %}<div class="field-error">{{ message }}</div>{% endfor %}
+          <div class="fs-10 text-faint mb-2">Vous pouvez encaisser moins que le solde ; le reste sera conservé sur le compte client.</div>
+        {% endif %}
+        <label class="form-label" for="{{ pickup_form.mode.id_for_label }}">Mode de paiement</label>
+        {{ pickup_form.mode }}
+        {% for message in pickup_form.mode.errors %}<div class="field-error">{{ message }}</div>{% endfor %}
+        <div class="mb-3"></div>
       {% else %}
         <div class="d-flex align-items-center justify-content-between mb-3">
           <span class="balance-label">Solde</span>

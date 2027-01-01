@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .constants import STANDARD_COLORS
 from .models import (
+    AjustementRetrait,
     Article,
     ArticleOption,
     AuditLog,
@@ -133,6 +134,43 @@ def record_payment(order: Commande, amount, mode: str, user=None, session=None) 
         )
     order.refresh_from_db()
     return paiement
+
+
+@transaction.atomic
+def apply_pickup_adjustment(order: Commande, amount, user=None) -> AjustementRetrait:
+    """Reduce the order total at pickup without refunding previous payments."""
+    amount = money(amount)
+    if amount <= 0:
+        raise ValidationError("Le montant de l'ajustement doit être supérieur à zéro.")
+    locked = Commande.objects.select_for_update().get(pk=order.pk)
+    if locked.est_annule:
+        raise ValidationError("Impossible d'ajuster une commande annulée.")
+    if amount > locked.reste_a_payer:
+        raise ValidationError(
+            "L'ajustement ne peut pas dépasser le reste à payer de la commande."
+        )
+    locked.montant_total = (locked.montant_total - amount).quantize(MONEY)
+    locked.montant_ajustement = (locked.montant_ajustement + amount).quantize(MONEY)
+    locked.save(update_fields=["montant_total", "montant_ajustement"])
+    actor = user if getattr(user, "is_authenticated", False) else None
+    actor_name = actor.get_username() if actor else "Système"
+    adjustment = AjustementRetrait.objects.create(
+        commande=locked,
+        montant=amount,
+        utilisateur=actor,
+        utilisateur_nom=actor_name,
+    )
+    audit(
+        "ajustement_retrait",
+        locked.numero,
+        {
+            "montant": str(amount),
+            "utilisateur": actor_name,
+            "total": str(locked.montant_total),
+        },
+        user,
+    )
+    return adjustment
 
 
 def _resolve_cart_lines(cart_lines: list[dict]):
@@ -334,10 +372,14 @@ def advance_line(line_id: int, user=None) -> Commande:
     line.save(update_fields=["statut"])
 
     statuses = list(order.lignes.values_list("statut", flat=True))
-    if all(status == CommandeLigne.Statut.PRET for status in statuses):
-        order.statut = Commande.Statut.PRET
-    elif order.statut in {Commande.Statut.RECU, Commande.Statut.PRODUCTION, Commande.Statut.PRET}:
-        order.statut = Commande.Statut.PRODUCTION
+    undelivered = [status for status in statuses if status != CommandeLigne.Statut.RETIRE]
+    delivered_any = len(undelivered) != len(statuses)
+    if not undelivered:
+        order.statut = Commande.Statut.RETIRE
+    elif all(status == CommandeLigne.Statut.PRET for status in undelivered):
+        order.statut = Commande.Statut.PARTIEL if delivered_any else Commande.Statut.PRET
+    else:
+        order.statut = Commande.Statut.PARTIEL if delivered_any else Commande.Statut.PRODUCTION
     order.save(update_fields=["statut"])
     audit("avancement_ligne", order.numero, {"ligne": line.pk, "statut": line.statut}, user)
     return order
@@ -348,8 +390,15 @@ def mark_order_ready(order: Commande, user=None) -> Commande:
     order = Commande.objects.select_for_update().get(pk=order.pk)
     if order.est_annule or order.est_retire:
         raise ValidationError("Cette commande ne peut plus être modifiée.")
-    order.lignes.update(statut=CommandeLigne.Statut.PRET)
-    order.statut = Commande.Statut.PRET
+    undelivered = order.lignes.exclude(statut=CommandeLigne.Statut.RETIRE)
+    if not undelivered.exists():
+        raise ValidationError("Aucun article restant à préparer.")
+    undelivered.update(statut=CommandeLigne.Statut.PRET)
+    order.statut = (
+        Commande.Statut.PARTIEL
+        if order.lignes.filter(statut=CommandeLigne.Statut.RETIRE).exists()
+        else Commande.Statut.PRET
+    )
     order.save(update_fields=["statut"])
     audit("commande_prete", order.numero, {}, user)
     return order
@@ -362,6 +411,10 @@ def cancel_order(order: Commande, user=None) -> Commande:
         raise ValidationError("Cette commande est déjà annulée.")
     if order.est_retire:
         raise ValidationError("Une commande retirée ne peut pas être annulée.")
+    if order.lignes.filter(statut=CommandeLigne.Statut.RETIRE).exists():
+        raise ValidationError(
+            "Des articles ont déjà été retirés ; la commande ne peut plus être annulée."
+        )
     if order.montant_paye > 0:
         raise ValidationError(
             "Cette commande contient déjà un paiement. Aucun remboursement automatique n'est disponible."
@@ -373,24 +426,78 @@ def cancel_order(order: Commande, user=None) -> Commande:
 
 
 @transaction.atomic
-def pickup_order(order: Commande, mode: str | None = None, user=None) -> Commande:
-    order = Commande.objects.select_for_update().get(pk=order.pk)
+def pickup_order(
+    order: Commande,
+    mode: str | None = None,
+    user=None,
+    line_ids=None,
+    payment_amount=None,
+) -> Commande:
+    order = Commande.objects.select_for_update().select_related("client").get(pk=order.pk)
     if order.est_retire:
         raise ValidationError("Cette commande a déjà été retirée.")
     if order.est_annule:
         raise ValidationError("Cette commande est annulée.")
-    if order.reste_a_payer > 0:
+    lines = list(order.lignes.select_for_update().all())
+    if not lines:
+        raise ValidationError("Cette commande ne contient aucun article.")
+    if line_ids is None:
+        selected = [
+            line for line in lines if line.statut != CommandeLigne.Statut.RETIRE
+        ]
+    else:
+        try:
+            requested = {int(value) for value in line_ids}
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("Sélection d'articles invalide.") from exc
+        known = {line.pk for line in lines}
+        if requested - known:
+            raise ValidationError("Un article sélectionné n'appartient pas à cette commande.")
+        selected = [line for line in lines if line.pk in requested]
+        if not selected:
+            raise ValidationError("Sélectionnez au moins un article à retirer.")
+        if any(line.statut == CommandeLigne.Statut.RETIRE for line in selected):
+            raise ValidationError("Un article sélectionné a déjà été retiré.")
+        if any(line.statut != CommandeLigne.Statut.PRET for line in selected):
+            raise ValidationError("Seuls les articles prêts peuvent être retirés.")
+    if not selected:
+        raise ValidationError("Aucun article prêt à retirer sur cette commande.")
+
+    if payment_amount is None:
+        payment_amount = order.reste_a_payer
+    else:
+        payment_amount = money(payment_amount)
+    if payment_amount < 0:
+        raise ValidationError("Le montant encaissé ne peut pas être négatif.")
+    if payment_amount > order.reste_a_payer:
+        raise ValidationError("Le montant encaissé dépasse le reste à payer.")
+    outstanding = (order.reste_a_payer - payment_amount).quantize(MONEY)
+    if outstanding > 0 and order.client.type == Client.Type.PASSAGE:
+        raise ValidationError(
+            "Un client de passage doit régler la totalité de la commande."
+        )
+    if payment_amount > 0:
         if not mode:
-            raise ValidationError("Choisissez un mode de paiement pour encaisser le solde.")
-        record_payment(order, order.reste_a_payer, mode, user=user)
-        order.refresh_from_db()
-    elif mode:
-        # Nothing to collect; mode is ignored.
-        pass
-    order.statut = Commande.Statut.RETIRE
-    order.lignes.update(statut=CommandeLigne.Statut.RETIRE)
+            raise ValidationError("Choisissez un mode de paiement pour encaisser le montant.")
+        record_payment(order, payment_amount, mode, user=user)
+        order.refresh_from_db(fields=["montant_paye"])
+
+    selected_ids = [line.pk for line in selected]
+    order.lignes.filter(pk__in=selected_ids).update(statut=CommandeLigne.Statut.RETIRE)
+    remaining = order.lignes.exclude(statut=CommandeLigne.Statut.RETIRE).exists()
+    order.statut = Commande.Statut.PARTIEL if remaining else Commande.Statut.RETIRE
     order.save(update_fields=["statut"])
-    audit("retrait_commande", order.numero, {}, user)
+    audit(
+        "retrait_commande",
+        order.numero,
+        {
+            "lignes": selected_ids,
+            "partiel": remaining,
+            "montant_encaisse": str(payment_amount),
+            "solde": str(order.reste_a_payer),
+        },
+        user,
+    )
     return order
 
 
@@ -559,18 +666,25 @@ def dashboard_data() -> dict:
         date_depot__gte=day_start, date_depot__lt=day_end
     ).count()
 
-    active = Commande.objects.filter(
-        statut__in=[Commande.Statut.RECU, Commande.Statut.PRODUCTION, Commande.Statut.PRET]
-    )
-    en_cours = active.filter(
-        statut__in=[Commande.Statut.RECU, Commande.Statut.PRODUCTION]
-    ).count()
-    pretes = active.filter(statut=Commande.Statut.PRET).count()
-    en_retard = active.filter(
-        date_retrait_prevue__lt=now,
-        statut__in=[Commande.Statut.RECU, Commande.Statut.PRODUCTION],
-    ).count()
-    urgences = active.filter(urgence=True).exclude(statut=Commande.Statut.PRET).count()
+    active_statuses = [
+        Commande.Statut.RECU,
+        Commande.Statut.PRODUCTION,
+        Commande.Statut.PRET,
+        Commande.Statut.PARTIEL,
+    ]
+    active = Commande.objects.filter(statut__in=active_statuses)
+    pending_production = active.filter(
+        lignes__statut__in=[
+            CommandeLigne.Statut.RECU,
+            CommandeLigne.Statut.LAVAGE,
+            CommandeLigne.Statut.REPASSAGE,
+        ]
+    ).distinct()
+    ready_for_pickup = active.filter(lignes__statut=CommandeLigne.Statut.PRET).distinct()
+    en_cours = pending_production.count()
+    pretes = ready_for_pickup.count()
+    en_retard = pending_production.filter(date_retrait_prevue__lt=now).count()
+    urgences = pending_production.filter(urgence=True).count()
     unpaid_qs = Commande.objects.exclude(statut=Commande.Statut.ANNULE).filter(
         montant_total__gt=F("montant_paye")
     )
@@ -627,15 +741,13 @@ def dashboard_data() -> dict:
         item["width"] = int(round(item["total"] / top_max * 100)) if top_max else 0
 
     production_queue = list(
-        Commande.objects.filter(
-            statut__in=[Commande.Statut.RECU, Commande.Statut.PRODUCTION]
-        )
+        pending_production
         .select_related("client")
         .prefetch_related("lignes__article", "lignes__prestation")
         .order_by("-urgence", "date_retrait_prevue")[:6]
     )
     ready_orders = list(
-        Commande.objects.filter(statut=Commande.Statut.PRET)
+        ready_for_pickup
         .select_related("client")
         .order_by("-urgence", "date_retrait_prevue")[:5]
     )
