@@ -106,7 +106,7 @@
           <div class="ops-list">
             {% for order in production_queue %}
               <a class="ops-row" href="{% url 'order_detail' order.pk %}">
-                <span class="numero">{{ order.numero }}</span>
+                <span class="numero"><span class="display-number-chip me-1">{{ order.affichage_display }}</span>{{ order.numero }}</span>
                 <span class="main">
                   <span class="client d-block">
                     {{ order.client.display_name }}
@@ -144,7 +144,7 @@
           <div class="ops-list">
             {% for order in ready_orders %}
               <a class="ops-row" href="{% url 'pickup' %}?order={{ order.pk }}">
-                <span class="numero">{{ order.numero }}</span>
+                <span class="numero"><span class="display-number-chip me-1">{{ order.affichage_display }}</span>{{ order.numero }}</span>
                 <span class="main">
                   <span class="client d-block">{{ order.client.display_name }}</span>
                   <span class="fs-10 text-faint">Prêt depuis le dépôt du {{ order.date_depot|date:"d/m H:i" }}</span>
@@ -232,7 +232,10 @@
         <tbody>
           {% for order in recent_orders %}
             <tr>
-              <td><span class="title-mono fs-12">{{ order.numero }}</span></td>
+              <td>
+                <span class="display-number-chip">{{ order.affichage_display }}</span>
+                <span class="title-mono fs-12">{{ order.numero }}</span>
+              </td>
               <td>{{ order.client.display_name }}</td>
               <td class="text-slate-500 fs-11">{{ order.date_depot|date:"d/m/Y H:i" }}</td>
               <td><span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span></td>
@@ -253,4 +256,3 @@
   {% endif %}
 </div>
 {% endblock %}
-

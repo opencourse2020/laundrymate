@@ -90,6 +90,21 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  const stepButton = event.target.closest("[data-quantity-step]");
+  if (stepButton) {
+    const wrapper = stepButton.closest(".quantity-stepper");
+    const input = wrapper ? wrapper.querySelector("input[name='quantite']") : null;
+    if (input) {
+      const step = Number.parseInt(stepButton.dataset.quantityStep || "1", 10) || 1;
+      const current = Number.parseInt(input.value, 10) || 1;
+      const next = Math.max(1, Math.min(999, current + step));
+      if (next !== current) {
+        input.value = String(next);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  }
+
   const payButton = event.target.closest("[data-pay-amount]");
   if (payButton) {
     const amountInput = document.getElementById("pos-payment-amount");

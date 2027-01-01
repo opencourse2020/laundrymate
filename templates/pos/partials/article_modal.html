@@ -1,4 +1,4 @@
-{% load ui %}
+{% load static ui %}
 <div class="modal-header">
   <div class="article-modal-header">
     {% if article.image %}
@@ -8,7 +8,7 @@
     <span class="article-modal-thumb fallback{% if article.image %} d-none{% endif %}"><i class="bi bi-shirt"></i></span>
     <div class="min-w-0">
       <h2 class="modal-title text-truncate">Ajouter {{ article.nom }}</h2>
-      <div class="sub">{{ article.description|default:"Choisissez l'option, la prestation et la couleur." }}</div>
+      <div class="sub">{{ article.description|default:"Choisissez l'option, le genre, la prestation et la couleur." }}</div>
     </div>
   </div>
   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
@@ -67,7 +67,23 @@
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-title"><span class="step-pill">2</span>Prestation</div>
+      <div class="modal-section-title"><span class="step-pill">2</span>Genre / âge</div>
+      <div class="genre-choice-grid">
+        {% for genre in genre_choices %}
+          <label>
+            <input class="genre-choice-input" type="radio" name="genre" value="{{ genre.value }}" required
+                   {% if genre.value == selected_genre %}checked{% endif %}>
+            <span class="genre-choice">
+              <img src="{% static genre.image %}" alt="{{ genre.label }}" loading="lazy">
+              <span class="label">{{ genre.label }}</span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title"><span class="step-pill">3</span>Prestation</div>
       {% if services %}
         <div class="modal-service-grid">
           {% for service in services %}
@@ -96,22 +112,38 @@
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-title"><span class="step-pill">3</span>Couleurs</div>
+      <div class="modal-section-title"><span class="step-pill">4</span>Couleurs</div>
       <div class="color-grid">
         {% for color in standard_colors %}
           <label class="swatch-label{% if color.light %} swatch-light{% endif %}" title="{{ color.nom }}">
             <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
                    {% if color.nom in selected_colors %}checked{% endif %}>
-            <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+            <span class="swatch" style="background-color: {{ color.hex }};"></span>
           </label>
         {% endfor %}
-        {% for color in custom_colors %}
-          <label class="swatch-label{% if color.hex == '#FFFFFF' or color.hex == '#FACC15' or color.hex == '#F472B6' or color.hex == '#93C5FD' or color.hex == '#E8DCC8' %} swatch-light{% endif %}" title="{{ color.nom }}">
-            <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
-                   {% if color.nom in selected_colors %}checked{% endif %}>
-            <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
-          </label>
-        {% endfor %}
+      </div>
+      <button type="button" class="btn btn-soft btn-sm more-colors-toggle"
+              data-bs-toggle="collapse" data-bs-target="#extra-colors-{{ article.pk }}"
+              aria-expanded="{% if selected_custom_colors %}true{% else %}false{% endif %}"
+              aria-controls="extra-colors-{{ article.pk }}">
+        <i class="bi bi-palette me-1"></i>Autres couleurs
+      </button>
+      <div class="collapse extra-colors{% if selected_custom_colors %} show{% endif %}" id="extra-colors-{{ article.pk }}">
+        {% if custom_colors %}
+          <div class="color-grid extra-color-grid">
+            {% for color in custom_colors %}
+              <label class="swatch-label{% if color.hex == '#FFFFFF' or color.hex == '#FACC15' or color.hex == '#F472B6' or color.hex == '#93C5FD' or color.hex == '#E8DCC8' %} swatch-light{% endif %}" title="{{ color.nom }}">
+                <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
+                       {% if color.nom in selected_colors %}checked{% endif %}>
+                <span class="swatch" style="background-color: {{ color.hex }};"></span>
+              </label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="modal-empty-note mt-2">
+            <i class="bi bi-info-circle me-1"></i>Aucune autre couleur enregistrée. Ajoutez-les dans Catalogue &amp; tarifs.
+          </div>
+        {% endif %}
       </div>
       <div class="color-counter fs-10 text-faint mt-1">
         {% if selected_colors %}
@@ -126,8 +158,16 @@
   <div class="modal-footer">
     <div class="article-quantity-row me-auto">
       <label for="article-quantite">Quantité</label>
-      <input id="article-quantite" name="quantite" type="number" min="1" max="999"
-             value="{{ quantity }}" class="form-control form-control-sm" required>
+      <div class="quantity-stepper">
+        <button type="button" class="btn btn-outline-secondary" data-quantity-step="-1" aria-label="Diminuer la quantité">
+          <i class="bi bi-dash-lg"></i>
+        </button>
+        <input id="article-quantite" name="quantite" type="number" min="1" max="999"
+               value="{{ quantity }}" class="form-control" required>
+        <button type="button" class="btn btn-outline-secondary" data-quantity-step="1" aria-label="Augmenter la quantité">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+      </div>
     </div>
     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
     <button type="submit" class="btn btn-primary" {% if not can_add %}disabled{% endif %}>
@@ -135,4 +175,3 @@
     </button>
   </div>
 </form>
-

@@ -13,6 +13,7 @@ from .models import (
     Article,
     ArticleOption,
     Client,
+    CommandeLigne,
     CouleurPersonnalisee,
     Paiement,
     Prestation,
@@ -107,6 +108,7 @@ def add_configured_line(
     quantity: int = 1,
     option: ArticleOption | None = None,
     colors: list[str] | None = None,
+    genre: str = "",
     reserves: str = "",
 ) -> dict:
     """Add a fully configured order line after server-side validation."""
@@ -132,6 +134,9 @@ def add_configured_line(
         raise ValidationError(f"Couleur inconnue : {unknown[0]}.")
     if len(colors) > quantity:
         raise ValidationError("Sélectionnez au maximum une couleur par article.")
+    genre = str(genre or "").strip()
+    if genre and genre not in {value for value, _label in CommandeLigne.Genre.choices}:
+        raise ValidationError("Genre / âge invalide.")
 
     line = {
         "key": uuid.uuid4().hex,
@@ -140,6 +145,7 @@ def add_configured_line(
         "option_id": option.pk if option else None,
         "quantite": quantity,
         "couleurs": colors,
+        "genre": genre,
         "reserves": (reserves or "").strip()[:255],
     }
     cart = get_cart(session)
@@ -184,6 +190,7 @@ def cart_context(session) -> dict:
         )
     }
     options_by_article = {}
+    genre_labels = dict(CommandeLigne.Genre.choices)
     if article_ids:
         for option in ArticleOption.objects.filter(article_id__in=article_ids).order_by("nom"):
             options_by_article.setdefault(option.article_id, []).append(option)
@@ -208,6 +215,9 @@ def cart_context(session) -> dict:
             option = option_map.get(int(line["option_id"]))
             if option and option.article_id != article.pk:
                 option = None
+        genre = str(line.get("genre") or "").strip()
+        if genre not in genre_labels:
+            genre = ""
         price = tarif_map.get((article.pk, prestation.pk), Decimal("0.00"))
         total = price * quantity
         subtotal += total
@@ -218,6 +228,7 @@ def cart_context(session) -> dict:
             "option_id": option.pk if option else None,
             "quantite": quantity,
             "couleurs": colors,
+            "genre": genre,
             "reserves": (line.get("reserves") or "").strip(),
         }
         cleaned_cart.append(normalized)
@@ -230,6 +241,7 @@ def cart_context(session) -> dict:
                 "prix": price,
                 "total": total,
                 "options": options_by_article.get(article.pk, []),
+                "genre_label": genre_labels.get(genre, ""),
                 "color_count": len(colors),
                 "color_text": ", ".join(colors),
             }
@@ -252,6 +264,7 @@ def cart_context(session) -> dict:
         "cart_article_ids": {line["article"].pk for line in lines},
         "standard_colors": STANDARD_COLORS,
         "custom_colors": custom_colors,
+        "genre_choices": CommandeLigne.Genre.choices,
         "prestations": list(Prestation.objects.all()),
     }
 

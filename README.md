@@ -153,20 +153,34 @@ started the local PostgreSQL instance itself, it stops it on exit.
 
 - The navigation sidebar stays as an icon rail and expands over the page when
   hovered (or focused with the keyboard).
+- On desktop the POS uses a centred two-column grid (75% of the remaining width):
+  the article picker takes 70% and the right column takes 30%, with the
+  collapsible client card stacked above the cart. Below 1032 px the client card
+  moves above the article picker and the workspace stacks for tablets/phones.
 - **Dépôt**: select a regular client or create a walk-in client (`Passage`).
   Prestations are shown as selectable buttons. Clicking an article opens a
-  modal with its variants, priced prestations and colour palette, in that
-  order, before adding it to the cart. The cart is stored in the Django
-  session, so the browser can be refreshed without losing the ticket.
-- Each cart row supports service, quantity, colours, article variant and
-  reserves. Colours are capped at one per item, like the original app.
+  modal with its variants, required genre/age picture buttons, priced
+  prestations and one-row colour palette, in that order, before adding it to
+  the cart. The colour palette has an **Autres couleurs** button for the custom
+  colours configured in Catalogue. The client card can be collapsed from its
+  header; the selected client name remains visible while collapsed. The cart is
+  stored in the Django session, so the browser can be refreshed without losing
+  the ticket.
+- Each cart row supports service, quantity, colours, genre/age, article variant
+  and reserves. Colours are capped at one per item, like the original app.
+- Every active order receives a reusable **4-digit display number** (`0000` to
+  `9999`) when it is confirmed. All articles in the order share it, it is
+  released when the order is picked up or cancelled, and it is shown in the
+  confirmation dialog, at pickup and on the printed ticket.
 - Click **Valider le dépôt** to enter the pickup date/time, urgency, notes,
   discount and an optional deposit. Prices always come from the tariff matrix
   on the server; the browser cannot override them.
 - The final ticket is printable in 80 mm format, contains a tracking QR code
-  and prints the option and colour of every article line.
-- **Retrait** tab: search by order number, client name, phone or receipt
-  number. Verify the items, collect any balance and validate the pickup.
+  and prints each line's option, genre/age and colour values without the
+  “Option”/“Couleur” labels, plus the display number.
+- **Retrait** tab: search by order number, display number, client name, phone or
+  receipt number. Verify the items, collect any balance and validate the
+  pickup.
 
 ### Tableau de bord
 
@@ -210,6 +224,13 @@ Every ticket contains a QR code pointing to `/suivi/<uuid>/`. That page shows
 only the order number, progress status, pickup date and urgency; it never shows
 the client identity. It is the only business route that does not require a
 login.
+
+When a staff member who is already signed in scans a receipt QR code, that same
+tracking URL redirects directly to the pickup page with the order selected and
+its display number highlighted. On a phone the page scrolls to the selected
+order. If the browser is not signed in, the public tracking page shows an
+**Accès personnel au retrait** link that signs in and then returns to that
+pickup.
 
 By default the app listens on `127.0.0.1`, so only the machine itself can reach
 it. For phone tracking on the same Wi-Fi:
@@ -300,6 +321,11 @@ docs/                   Development plan, screenshots
   cannot alter them. Discounts are validated against the subtotal.
 - Order numbers are generated transactionally; payments can be attached to an
   explicit cash session.
+- Display numbers are allocated under a PostgreSQL advisory lock as the lowest
+  free 4-digit number for active orders. A partial unique constraint prevents
+  duplicate active numbers, while retired/cancelled orders release their number
+  for reuse. This supports the 10,000-number pool and the expected peak of under
+  2,000 active orders.
 - Walk-in clients are not blocked when no receipt book is active; the receipt
   number is simply omitted.
 - Catalogue prices can be edited inline, articles can have photos and variants,
@@ -315,9 +341,19 @@ database itself starts with a clean catalogue and no fake orders.
 
 ![Point de vente](docs/screenshots/02-pos-empty.png)
 
-![Article options, prestation and colors](docs/screenshots/19-article-modal.png)
+![Article options, genre/age, prestation and colors](docs/screenshots/19-article-modal.png)
+
+![Additional colors](docs/screenshots/20-article-modal-colors.png)
+
+![Display number confirmation](docs/screenshots/05-pos-done.png)
 
 ![Panier](docs/screenshots/03-pos-cart.png)
+
+![Client card collapsed above the cart](docs/screenshots/21-client-collapsed.png)
+
+![Pickup with highlighted display number](docs/screenshots/14-pickup-detail.png)
+
+![Phone QR scan opening the pickup page](docs/screenshots/23-mobile-scan.png)
 
 ![Tableau de bord](docs/screenshots/06-dashboard.png)
 

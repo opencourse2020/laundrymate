@@ -26,6 +26,7 @@
             <tr>
               <td>
                 <a class="title-mono fs-12 d-inline-flex align-items-center gap-1" href="{% url 'order_detail' order.pk %}">
+                  <span class="display-number-chip" title="Numéro d'affichage">{{ order.affichage_display }}</span>
                   {% if order.urgence %}<i class="bi bi-fire text-amber" title="Urgent"></i>{% endif %}
                   {{ order.numero }}
                 </a>
@@ -77,4 +78,3 @@
     </div>
   </div>
 {% endif %}
-

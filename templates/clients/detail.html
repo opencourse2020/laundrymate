@@ -82,7 +82,10 @@
             <tbody>
               {% for order in orders %}
                 <tr>
-                  <td><a class="title-mono fs-12" href="{% url 'order_detail' order.pk %}">{{ order.numero }}</a></td>
+                  <td>
+                    <span class="display-number-chip">{{ order.affichage_display }}</span>
+                    <a class="title-mono fs-12" href="{% url 'order_detail' order.pk %}">{{ order.numero }}</a>
+                  </td>
                   <td class="fs-11 text-slate-500">{{ order.date_depot|date:"d/m/Y" }}</td>
                   <td class="fs-11 text-slate-500">{{ order.date_retrait_prevue|date:"d/m/Y" }}</td>
                   <td><span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span></td>
@@ -128,4 +131,3 @@
   </div>
 </div>
 {% endblock %}
-

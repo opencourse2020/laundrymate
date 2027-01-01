@@ -25,7 +25,11 @@
           <div class="cart-line-head">
             <div class="min-w-0">
               <div class="cart-line-title">{{ line.article.nom }}</div>
-              {% if line.option %}<div class="cart-line-sub">{{ line.option.nom }}</div>{% endif %}
+              {% if line.option or line.genre_label %}
+                <div class="cart-line-sub">
+                  {% if line.option %}{{ line.option.nom }}{% endif %}{% if line.option and line.genre_label %} · {% endif %}{% if line.genre_label %}{{ line.genre_label }}{% endif %}
+                </div>
+              {% endif %}
             </div>
             <button type="button" class="btn-icon danger flex-shrink-0"
                     hx-post="{% url 'pos_line_remove' line.key %}"
@@ -81,19 +85,26 @@
                     {% endfor %}
                   </select>
                 {% endif %}
+                <label class="form-label">Genre / âge</label>
+                <select name="genre" class="form-select form-select-sm mb-2">
+                  <option value="">Non précisé</option>
+                  {% for value, label in genre_choices %}
+                    <option value="{{ value }}" {% if line.genre == value %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
                 <div class="color-grid">
                   {% for color in standard_colors %}
                     <label class="swatch-label{% if color.light %} swatch-light{% endif %}" title="{{ color.nom }}">
                       <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
                              {% if color.nom in line.couleurs %}checked{% endif %}>
-                      <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+                      <span class="swatch" style="background-color: {{ color.hex }};"></span>
                     </label>
                   {% endfor %}
                   {% for color in custom_colors %}
                     <label class="swatch-label{% if color.hex == '#FFFFFF' or color.hex == '#FACC15' or color.hex == '#F472B6' or color.hex == '#93C5FD' or color.hex == '#E8DCC8' %} swatch-light{% endif %}" title="{{ color.nom }}">
                       <input class="swatch-input" type="checkbox" name="couleurs" value="{{ color.nom }}"
                              {% if color.nom in line.couleurs %}checked{% endif %}>
-                      <span class="swatch" style="background-color: {{ color.hex }}; border-color: {{ color.hex }};"></span>
+                      <span class="swatch" style="background-color: {{ color.hex }};"></span>
                     </label>
                   {% endfor %}
                 </div>

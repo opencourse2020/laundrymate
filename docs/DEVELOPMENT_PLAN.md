@@ -37,13 +37,16 @@ No React, Node, Supabase, Docker or cloud service is required at runtime.
 The rebuild keeps the operations that make the business run, while folding
 related screens together so there are six main navigation entries:
 
-1. **Point de vente** (`/`) — the default landing page. Desktop layout fills one
-   screen without page scrolling; the article grid and cart scroll internally.
-   - **Dépôt** tab: client search / quick creation / walk-in, article photo grid,
-     service selector, cart, urgent flag, pickup date, discount, notes and
-     payment-at-deposit.
-   - **Retrait** tab: search by order number, client or phone, verify items,
-     collect the balance and mark the order picked up.
+1. **Point de vente** (`/`) — the default landing page. Desktop layout uses a
+   centred two-column grid (article picker 70%, client/cart column 30%, 75% of
+   the remaining width); the page itself does not scroll.
+   - **Dépôt** tab: collapsible client/context card above the cart on desktop
+     (above the article picker below 1032 px), article photo grid, prestation
+     buttons, cart, urgent flag, pickup date, discount, notes,
+     payment-at-deposit, genre/age picture buttons and one-row colour palette
+     with an **Autres couleurs** control.
+   - **Retrait** tab: search by order number, display number, client or phone,
+     verify items, collect the balance and mark the order picked up.
 2. **Tableau de bord** (`/dashboard/`) — one operational dashboard: daily
    revenue, deposits, active/ready/late/unpaid counts, production queue,
    ready-for-pickup list, seven-day payment chart, top services and quick
@@ -63,7 +66,9 @@ Secondary supporting screens:
 
 - `/login/` — simple branded sign-in.
 - `/suivi/<uuid>/` — public, read-only order progress page (minimal data, no
-  client identity), reachable from the ticket QR code.
+  client identity), reachable from the ticket QR code. A signed-in staff browser
+  is redirected to the corresponding pickup detail; other visitors can follow
+  an **Accès personnel au retrait** link after signing in.
 - `/django-admin/` — Django admin, kept available for maintenance.
 
 ## 4. Data model (PostgreSQL)
@@ -74,10 +79,12 @@ Secondary supporting screens:
 - `ArticleOption`: article variant (name, description, image).
 - `Prestation`: service name and description.
 - `Tarif`: unique article × service price.
-- `Commande`: unique number, client, deposit/pickup dates, status, urgent flag,
-  notes, discount, computed total, paid amount, tracking UUID.
-- `CommandeLigne`: order, article, optional variant snapshot, service, unit
-  price snapshot, quantity, reserves, colours, production status, timestamps.
+- `Commande`: unique number, reusable 4-digit display number, client,
+  deposit/pickup dates, status, urgent flag, notes, discount, computed total,
+  paid amount, tracking UUID.
+- `CommandeLigne`: order, article, optional variant snapshot, genre/age, service,
+  unit price snapshot, quantity, reserves, colours, production status,
+  timestamps.
 - `Paiement`: order, amount, method, date, optional cash-session link.
 - `CaisseSession`: opening float, operator, opening/closing dates, theoretical
   and counted totals, difference, status.
@@ -91,20 +98,28 @@ changes never rewrite past tickets. Totals are recalculated server-side.
 
 ## 5. One-screen POS
 
-- Fixed application shell on desktop: 210 px sidebar, 56 px top bar, remaining
-  height for the POS workspace.
-- Three-column POS: left client/context card, centre article picker + cart,
-  right totals/payment card. The article grid and cart scroll inside their
-  panels; the page itself stays within the viewport.
-- Clicking an article adds it immediately to the cart using the selected
-  service. Cart rows expose quantity, service, price, colour palette, reserves
-  and remove controls.
-- Colour palette remains a 2 × 8 swatch grid, expanded inline in the cart row
-  and limited by quantity, preserving the original visual behaviour.
+- Fixed application shell on desktop: a 72 px icon rail (expanding to 224 px on
+  hover/focus), 56 px top bar and the remaining height for the POS workspace.
+- Two visible columns on desktop: article picker and the right-hand client/cart
+  column. The grid is width 75%, with 70/30 columns and equal side margins. The
+  client card stacks above the cart and is collapsible; below 1032 px it moves
+  above the article picker and the page may scroll.
+- Clicking an article opens the option modal. It lists article variants,
+  required genre/age picture buttons, priced prestation buttons and colours in
+  that order. Cart rows expose quantity, service, price, genre/age, colour
+  palette, reserves and remove controls.
+- The standard palette fits a single row on large screens; **Autres couleurs**
+  reveals the custom colours configured in Catalogue. Colour counts are still
+  capped by quantity.
+- Each active order receives the lowest free 4-digit display number inside the
+  order transaction. A PostgreSQL advisory lock serialises allocation and a
+  partial unique constraint protects active orders; pickup/cancellation frees
+  the number for reuse.
 - Payment is a compact Bootstrap modal with "au retrait", 50% deposit, full
   payment and custom amount options.
-- On successful deposit the POS shows the printable ticket in a modal with
-  "Imprimer" and "Nouveau dépôt". The draft is cleared server-side.
+- On successful deposit the POS shows a centred confirmation modal with the
+  display number in very large type, a short order summary, and "Imprimer",
+  "Voir la commande" and "Nouveau dépôt". The draft is cleared server-side.
 - On screens below 1200 px the workspace stacks naturally and the page may
   scroll; the one-screen guarantee targets desktop POS terminals.
 
@@ -161,9 +176,9 @@ changes never rewrite past tickets. Totals are recalculated server-side.
 ## 10. Definition of done
 
 - Fresh setup completes from an empty workspace with one command.
-- All routes are usable at 1366 × 768; POS does not scroll as a page.
-- Django tests cover auth, catalogue pricing, order creation, payments,
-  pickup, cash totals and receipt numbering.
+- All routes are usable at 1366 × 768; the desktop POS does not scroll as a page.
+- Django tests cover auth, catalogue pricing, order creation, display-number
+  allocation/release, payments, pickup, cash totals and receipt numbering.
 - `python manage.py check`, migrations and the test suite pass.
 - A smoke run confirms login, dashboard, POS checkout, pickup and public
   tracking against PostgreSQL.

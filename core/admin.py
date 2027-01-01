@@ -52,21 +52,21 @@ class TarifAdmin(admin.ModelAdmin):
 class CommandeLigneInline(admin.TabularInline):
     model = CommandeLigne
     extra = 0
-    readonly_fields = ("prix_unitaire", "quantite", "couleur", "reserves")
+    readonly_fields = ("prix_unitaire", "quantite", "genre", "couleur", "reserves")
 
 
 @admin.register(Commande)
 class CommandeAdmin(admin.ModelAdmin):
-    list_display = ("numero", "client", "statut", "urgence", "montant_total", "montant_paye", "date_retrait_prevue")
+    list_display = ("affichage", "numero", "client", "statut", "urgence", "montant_total", "montant_paye", "date_retrait_prevue")
     list_filter = ("statut", "urgence")
-    search_fields = ("numero", "client__nom", "client__telephone")
-    readonly_fields = ("numero", "montant_total", "montant_paye", "tracking_uuid")
+    search_fields = ("affichage", "numero", "client__nom", "client__telephone")
+    readonly_fields = ("affichage", "numero", "montant_total", "montant_paye", "tracking_uuid")
     inlines = [CommandeLigneInline]
 
 
 @admin.register(CommandeLigne)
 class CommandeLigneAdmin(admin.ModelAdmin):
-    list_display = ("commande", "article", "prestation", "quantite", "prix_unitaire", "statut")
+    list_display = ("commande", "article", "prestation", "genre", "quantite", "prix_unitaire", "statut")
     list_filter = ("statut", "prestation")
     search_fields = ("commande__numero", "article__nom")
 
@@ -105,4 +105,3 @@ class AuditLogAdmin(admin.ModelAdmin):
     list_display = ("action", "cible", "user", "created_at")
     search_fields = ("action", "cible")
     readonly_fields = ("action", "cible", "details", "user", "created_at")
-

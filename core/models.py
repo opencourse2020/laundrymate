@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -121,9 +121,18 @@ class Commande(models.Model):
         RETIRE = "retire", "Retiré"
         ANNULE = "annule", "Annulé"
 
+    STATUTS_AFFICHAGE_ACTIFS = (Statut.RECU, Statut.PRODUCTION, Statut.PRET, Statut.PARTIEL)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tracking_uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     numero = models.CharField("numéro", max_length=32, unique=True)
+    affichage = models.PositiveIntegerField(
+        "numéro d'affichage",
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(9999)],
+        help_text="Numéro à 4 chiffres affiché sur les articles de la commande.",
+    )
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="commandes")
     date_depot = models.DateTimeField("date de dépôt", auto_now_add=True)
     date_retrait_prevue = models.DateTimeField("retrait prévu")
@@ -149,6 +158,14 @@ class Commande(models.Model):
             models.CheckConstraint(
                 condition=models.Q(montant_paye__gte=0), name="commande_paye_positif"
             ),
+            models.UniqueConstraint(
+                fields=["affichage"],
+                condition=models.Q(
+                    affichage__isnull=False,
+                    statut__in=["recu", "production", "pret", "partiel"],
+                ),
+                name="unique_commande_affichage_actif",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -172,6 +189,12 @@ class Commande(models.Model):
     @property
     def est_actif(self) -> bool:
         return self.statut in {self.Statut.RECU, self.Statut.PRODUCTION, self.Statut.PRET}
+
+    @property
+    def affichage_display(self) -> str:
+        if self.affichage is None:
+            return "—"
+        return f"{self.affichage:04d}"
 
     @property
     def est_en_retard(self) -> bool:
@@ -227,12 +250,21 @@ class CommandeLigne(models.Model):
 
     ETAPES = [Statut.RECU, Statut.LAVAGE, Statut.REPASSAGE, Statut.PRET]
 
+    class Genre(models.TextChoices):
+        HOMME = "homme", "Homme"
+        FEMME = "femme", "Femme"
+        GARCON = "garcon", "Garçon"
+        FILLE = "fille", "Fille"
+
     commande = models.ForeignKey(Commande, on_delete=models.CASCADE, related_name="lignes")
     article = models.ForeignKey(Article, on_delete=models.PROTECT, related_name="lignes")
     article_option = models.ForeignKey(
         ArticleOption, on_delete=models.SET_NULL, null=True, blank=True, related_name="lignes"
     )
     article_option_nom = models.CharField("option", max_length=120, blank=True)
+    genre = models.CharField(
+        "genre / âge", max_length=12, choices=Genre.choices, blank=True, default=""
+    )
     prestation = models.ForeignKey(Prestation, on_delete=models.PROTECT, related_name="lignes")
     prix_unitaire = models.DecimalField("prix unitaire", max_digits=10, decimal_places=2)
     quantite = models.PositiveIntegerField("quantité", default=1)

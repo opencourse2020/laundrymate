@@ -43,6 +43,6 @@
   </div>
 {% endif %}
 {% if oob_checkout %}
+  <span class="hint text-truncate" id="client-header-hint" hx-swap-oob="innerHTML">{% if client %}{{ client.display_name }}{% else %}Requis{% endif %}</span>
   {% include "pos/partials/checkout_control.html" with oob=True %}
 {% endif %}
-

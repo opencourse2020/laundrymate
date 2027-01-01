@@ -5,7 +5,8 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -78,6 +79,7 @@ class LaundryTestData(TestCase):
             "option_id": None,
             "quantite": quantity,
             "couleurs": [],
+            "genre": "",
             "reserves": "",
             **extra,
         }
@@ -132,6 +134,37 @@ class AccessTests(LaundryTestData):
         self.assertContains(response, order.numero)
         self.assertNotContains(response, self.customer.telephone)
         self.assertNotContains(response, self.customer.nom)
+        self.assertContains(response, "Accès personnel au retrait")
+        self.assertEqual(
+            response.context["next_url"],
+            f"{reverse('pickup')}?order={order.pk}",
+        )
+
+    def test_staff_qr_scan_redirects_to_pickup_order(self):
+        order = self.make_order()
+        response = self.client.get(reverse("tracking", args=[order.tracking_uuid]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"], f"{reverse('pickup')}?order={order.pk}"
+        )
+
+    def test_tracking_staff_link_logs_in_to_the_scanned_order(self):
+        order = self.make_order()
+        self.client.logout()
+        tracking_page = self.client.get(
+            reverse("tracking", args=[order.tracking_uuid])
+        )
+        next_url = tracking_page.context["next_url"]
+        response = self.client.post(
+            reverse("login"),
+            {
+                "username": "owner",
+                "password": "owner-pass",
+                "next": next_url,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], next_url)
 
     def test_health_endpoint_is_public(self):
         self.client.logout()
@@ -170,6 +203,32 @@ class OrderServiceTests(LaundryTestData):
         second = self.make_order()
         self.assertTrue(first.numero.endswith("-0001"))
         self.assertTrue(second.numero.endswith("-0002"))
+
+    def test_display_numbers_are_four_digits_and_reusable(self):
+        first = self.make_order()
+        second = self.make_order()
+        self.assertEqual(first.affichage, 0)
+        self.assertEqual(second.affichage, 1)
+        self.assertEqual(first.affichage_display, "0000")
+        self.assertEqual(second.affichage_display, "0001")
+
+        pickup_order(first, mode=Paiement.Mode.ESPECES)
+        third = self.make_order()
+        self.assertEqual(third.affichage, 0)
+        self.assertEqual(second.affichage, 1)
+
+    def test_display_number_is_released_when_order_is_cancelled(self):
+        first = self.make_order()
+        self.make_order()
+        cancel_order(first)
+        third = self.make_order()
+        self.assertEqual(third.affichage, 0)
+
+    def test_line_genre_is_saved_and_validated(self):
+        order = self.make_order(cart_lines=[self.line(genre="homme")])
+        self.assertEqual(order.lignes.get().genre, "homme")
+        with self.assertRaises(ValidationError):
+            self.make_order(cart_lines=[self.line(genre="inconnu")])
 
     def test_payment_cannot_exceed_balance(self):
         order = self.make_order()
@@ -284,16 +343,22 @@ class PosViewTests(LaundryTestData):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         first = html.index('<span class="step-pill">1</span>Option de l\'article')
-        second = html.index('<span class="step-pill">2</span>Prestation')
-        third = html.index('<span class="step-pill">3</span>Couleurs')
+        second = html.index('<span class="step-pill">2</span>Genre / âge')
+        third = html.index('<span class="step-pill">3</span>Prestation')
+        fourth = html.index('<span class="step-pill">4</span>Couleurs')
         self.assertLess(first, second)
         self.assertLess(second, third)
+        self.assertLess(third, fourth)
         self.assertContains(response, "Manches longues")
+        for label in ["Homme", "Femme", "Garçon", "Fille"]:
+            self.assertContains(response, label)
+        self.assertContains(response, "img/genres/homme.svg")
         self.assertContains(response, "15,00 MAD")
         self.assertEqual(
             response.context["selected_service_id"], self.pressing.pk
         )
         self.assertEqual(response.context["selected_option_id"], None)
+        self.assertEqual(response.context["selected_genre"], "")
         self.assertIn(option, response.context["options"])
 
     def test_article_modal_falls_back_when_service_is_not_tariffed(self):
@@ -315,6 +380,7 @@ class PosViewTests(LaundryTestData):
                 "prestation_id": self.pressing.pk,
                 "quantite": "2",
                 "couleurs": ["Blanc", "Bleu"],
+                "genre": "homme",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -323,6 +389,20 @@ class PosViewTests(LaundryTestData):
         self.assertEqual(line["option_id"], option.pk)
         self.assertEqual(line["quantite"], 2)
         self.assertEqual(line["couleurs"], ["Blanc", "Bleu"])
+        self.assertEqual(line["genre"], "homme")
+
+    def test_article_modal_requires_genre_age(self):
+        response = self.client.post(
+            reverse("pos_article_add"),
+            {
+                "article_id": self.shirt.pk,
+                "prestation_id": self.pressing.pk,
+                "quantite": "1",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choisissez Homme, Femme, Garçon ou Fille")
+        self.assertNotIn("pos_cart", self.client.session)
 
     def test_article_modal_validation_retargets_to_modal(self):
         response = self.client.post(
@@ -340,20 +420,26 @@ class PosViewTests(LaundryTestData):
         self.assertContains(response, "Sélectionnez au maximum une couleur par article")
         self.assertNotIn("pos_cart", self.client.session)
 
-    def test_ticket_prints_option_and_color_for_every_line(self):
+    def test_ticket_prints_details_without_option_or_color_labels(self):
         option = ArticleOption.objects.create(article=self.shirt, nom="Manches longues")
         order = self.make_order(
             cart_lines=[
-                self.line(option_id=option.pk, couleurs=["Blanc"]),
+                self.line(option_id=option.pk, couleurs=["Blanc"], genre="femme"),
                 self.line(article=self.jacket, prestation=self.pressing),
             ]
         )
-        response = self.client.get(reverse("order_detail", args=[order.pk]))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Option : Manches longues")
-        self.assertContains(response, "Couleur : Blanc")
-        self.assertContains(response, "Option : —")
-        self.assertContains(response, "Couleur : —")
+        request = RequestFactory().get("/", HTTP_HOST="localhost")
+        html = render_to_string(
+            "partials/ticket.html",
+            {"order": order, "request": request, "print_only": True},
+        )
+        self.assertIn("Manches longues", html)
+        self.assertIn("Femme", html)
+        self.assertIn("Blanc", html)
+        self.assertIn("Affichage", html)
+        self.assertIn("0000", html)
+        self.assertNotIn("Option :", html)
+        self.assertNotIn("Couleur :", html)
 
     def test_cart_add_update_and_discount(self):
         self._select_customer()
@@ -368,12 +454,18 @@ class PosViewTests(LaundryTestData):
         )
         self.client.post(
             reverse("pos_line_update", args=[key]),
-            {"field": "details", "couleurs": ["Blanc", "Bleu"], "reserves": "Tache"},
+            {
+                "field": "details",
+                "couleurs": ["Blanc", "Bleu"],
+                "genre": "femme",
+                "reserves": "Tache",
+            },
         )
         self.client.post(reverse("pos_cart_discount"), {"remise": "5"})
         cart = self.client.session["pos_cart"]
         self.assertEqual(cart[0]["quantite"], 2)
         self.assertEqual(cart[0]["couleurs"], ["Blanc", "Bleu"])
+        self.assertEqual(cart[0]["genre"], "femme")
         self.assertEqual(cart[0]["reserves"], "Tache")
         self.assertEqual(self.client.session["pos_remise"], "5.00")
 
@@ -429,6 +521,31 @@ class PosViewTests(LaundryTestData):
         done = self.client.get(response["Location"])
         self.assertContains(done, "Dépôt enregistré")
         self.assertContains(done, order.numero)
+        self.assertContains(done, "Numéro d'affichage")
+        self.assertContains(done, order.affichage_display)
+
+    def test_pickup_pages_show_display_number_and_search_it(self):
+        first = self.make_order()
+        second = self.make_order()
+        Commande.objects.filter(pk=first.pk).update(affichage=42)
+        first.refresh_from_db()
+
+        response = self.client.get(reverse("pickup_results"), {"q": "0042"})
+        self.assertContains(response, first.numero)
+        self.assertNotContains(response, second.numero)
+
+        response = self.client.get(f"{reverse('pickup')}?order={first.pk}")
+        self.assertContains(response, "pickup-display-number")
+        self.assertContains(response, first.affichage_display)
+
+    def test_pickup_scanned_retired_order_still_shows_info(self):
+        order = self.make_order()
+        pickup_order(order, mode=Paiement.Mode.ESPECES)
+        response = self.client.get(f"{reverse('pickup')}?order={order.pk}")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "déjà été retirée")
+        self.assertContains(response, order.affichage_display)
+        self.assertContains(response, order.numero)
 
     def test_pickup_view_requires_balance_then_retires(self):
         order = self.make_order(

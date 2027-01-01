@@ -12,12 +12,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ..forms import CheckoutForm, QuickClientForm
-from ..constants import STANDARD_COLORS
+from ..constants import GENRE_IMAGE_FILES, STANDARD_COLORS
 from ..models import (
     Article,
     ArticleOption,
     Client,
     Commande,
+    CommandeLigne,
     CouleurPersonnalisee,
     Paiement,
     Prestation,
@@ -39,7 +40,12 @@ from ..pos import (
     set_selected_client,
 )
 from ..services import create_order, create_passage_client, pickup_order
-from .shared import first_error_message, htmx_redirect, is_htmx
+from .shared import (
+    display_number_from_query,
+    first_error_message,
+    htmx_redirect,
+    is_htmx,
+)
 
 
 def _client_panel(request, client=None, include_oob=False):
@@ -69,6 +75,7 @@ def _article_modal_context(
     option_id=None,
     quantity=1,
     colors=None,
+    genre=None,
     error=None,
 ):
     prestations = list(Prestation.objects.all())
@@ -116,6 +123,16 @@ def _article_modal_context(
     )
     valid_colors = _valid_color_names()
     selected_colors = [color for color in selected_colors if color in valid_colors]
+    custom_colors = list(CouleurPersonnalisee.objects.all())
+    custom_color_names = {color.nom for color in custom_colors}
+    selected_custom_colors = [
+        color for color in selected_colors if color in custom_color_names
+    ]
+
+    genre_values = {value for value, _label in CommandeLigne.Genre.choices}
+    selected_genre = str(genre or "").strip()
+    if selected_genre not in genre_values:
+        selected_genre = ""
 
     return {
         "article": article,
@@ -132,8 +149,18 @@ def _article_modal_context(
         "selected_option_id": selected_option_id,
         "quantity": quantity,
         "standard_colors": STANDARD_COLORS,
-        "custom_colors": list(CouleurPersonnalisee.objects.all()),
+        "custom_colors": custom_colors,
         "selected_colors": selected_colors,
+        "selected_custom_colors": selected_custom_colors,
+        "genre_choices": [
+            {
+                "value": value,
+                "label": label,
+                "image": GENRE_IMAGE_FILES.get(value, ""),
+            }
+            for value, label in CommandeLigne.Genre.choices
+        ],
+        "selected_genre": selected_genre,
         "can_add": bool(tarif_map),
         "error": error,
     }
@@ -203,6 +230,12 @@ def pos_article_add(request):
         error = error or "Une des couleurs sélectionnées est invalide."
     if len(colors) > quantity:
         error = error or "Sélectionnez au maximum une couleur par article."
+    genre = (request.POST.get("genre") or "").strip()
+    valid_genres = {value for value, _label in CommandeLigne.Genre.choices}
+    if not genre:
+        error = error or "Choisissez Homme, Femme, Garçon ou Fille."
+    elif genre not in valid_genres:
+        error = error or "Genre / âge invalide."
 
     if prestation is None:
         error = error or "Choisissez une prestation."
@@ -218,6 +251,7 @@ def pos_article_add(request):
                 quantity=quantity,
                 option=option,
                 colors=colors,
+                genre=genre,
             )
         except ValidationError as exc:
             error = first_error_message(exc)
@@ -232,6 +266,7 @@ def pos_article_add(request):
                 option_id=option_id,
                 quantity=quantity,
                 colors=colors,
+                genre=genre,
                 error=error,
             ),
         )
@@ -368,6 +403,14 @@ def pos_line_update(request, key):
                 if color in valid_colors and color not in colors:
                     colors.append(color)
             line["couleurs"] = colors[: int(line.get("quantite", 1))]
+            if "genre" in request.POST:
+                genre = (request.POST.get("genre") or "").strip()
+                if genre and genre not in {
+                    value for value, _label in CommandeLigne.Genre.choices
+                }:
+                    error = "Genre / âge invalide."
+                else:
+                    line["genre"] = genre
             line["reserves"] = request.POST.get("reserves", "").strip()[:255]
     else:
         error = "Modification inconnue."
@@ -473,12 +516,16 @@ def _pickup_search(query: str):
         .exclude(statut__in=[Commande.Statut.RETIRE, Commande.Statut.ANNULE])
     )
     if query:
-        qs = base.filter(
+        lookup = (
             Q(numero__icontains=query)
             | Q(client__nom__icontains=query)
             | Q(client__telephone__icontains=query)
             | Q(client__numero_recu__icontains=query)
-        ).order_by("-urgence", "date_retrait_prevue")
+        )
+        display_number = display_number_from_query(query)
+        if display_number is not None:
+            lookup |= Q(affichage=display_number)
+        qs = base.filter(lookup).order_by("-urgence", "date_retrait_prevue")
         title = "Résultats"
     else:
         qs = base.filter(statut=Commande.Statut.PRET).order_by("-urgence", "date_retrait_prevue")

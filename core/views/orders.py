@@ -15,7 +15,7 @@ from ..services import (
     mark_order_ready,
     record_payment,
 )
-from .shared import first_error_message, is_htmx
+from .shared import display_number_from_query, first_error_message, is_htmx
 
 
 def _order_queryset():
@@ -50,12 +50,16 @@ def orders_view(request):
     retard = request.GET.get("retard") == "1"
     qs = Commande.objects.select_related("client").order_by("-date_depot")
     if query:
-        qs = qs.filter(
+        lookup = (
             Q(numero__icontains=query)
             | Q(client__nom__icontains=query)
             | Q(client__telephone__icontains=query)
             | Q(client__numero_recu__icontains=query)
         )
+        display_number = display_number_from_query(query)
+        if display_number is not None:
+            lookup |= Q(affichage=display_number)
+        qs = qs.filter(lookup)
     valid_statuses = {choice for choice, _ in Commande.Statut.choices}
     if statut in valid_statuses:
         qs = qs.filter(statut=statut)
@@ -181,4 +185,3 @@ def order_add_payment(request, pk):
     return _order_action_response(
         request, pk, feedback=feedback, error=error, payment_form=form if error else None
     )
-

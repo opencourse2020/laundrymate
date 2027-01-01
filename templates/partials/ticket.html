@@ -7,6 +7,12 @@
   </div>
   <div class="ticket-dashed"></div>
   <div class="ticket-row"><span>N° commande</span><span class="bold">{{ order.numero }}</span></div>
+  {% if order.affichage is not None %}
+    <div class="ticket-display">
+      <span class="label">Affichage</span>
+      <span class="number">{{ order.affichage_display }}</span>
+    </div>
+  {% endif %}
   <div class="ticket-row"><span>Date dépôt</span><span>{{ order.date_depot|date:"d/m/Y H:i" }}</span></div>
   <div class="ticket-row"><span>Retrait prévu</span><span>{{ order.date_retrait_prevue|date:"d/m/Y H:i" }}</span></div>
   {% if order.urgence %}<div class="ticket-urgent">URGENT</div>{% endif %}
@@ -24,8 +30,14 @@
         </span>
         <span>{{ line.total|money }}</span>
       </div>
-      <div class="ticket-line-detail">Option : {{ line.article_option_nom|default:"—" }}</div>
-      <div class="ticket-line-detail">Couleur : {{ line.couleur|default:"—" }}</div>
+      {% if line.article_option_nom %}
+        <div class="ticket-line-detail">{{ line.article_option_nom }}</div>
+      {% endif %}
+      {% if line.genre or line.couleur %}
+        <div class="ticket-line-detail">
+          {% if line.genre %}{{ line.get_genre_display }}{% endif %}{% if line.genre and line.couleur %} · {% endif %}{% if line.couleur %}{{ line.couleur }}{% endif %}
+        </div>
+      {% endif %}
       {% if line.reserves %}<div class="ticket-reserve">Réserves : {{ line.reserves }}</div>{% endif %}
     </div>
   {% endfor %}

@@ -16,7 +16,7 @@
   <div class="search-field pos-search">
     <i class="bi bi-search"></i>
     <input id="orders-q" name="q" type="search" class="form-control form-control-sm" value="{{ query }}"
-           placeholder="N°, nom, téléphone, reçu..."
+           placeholder="N°, affichage, nom, téléphone, reçu..."
            hx-get="{% url 'orders' %}"
            hx-trigger="keyup changed delay:350ms, search"
            hx-target="#orders-results"
@@ -50,4 +50,3 @@
   {% include "orders/_list.html" %}
 </div>
 {% endblock %}
-

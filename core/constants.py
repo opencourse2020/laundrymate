@@ -26,3 +26,10 @@ PRODUCTION_STEP_LABELS = {
     "pret": "Prêt",
     "retire": "Retiré",
 }
+
+GENRE_IMAGE_FILES = {
+    "homme": "img/genres/homme.svg",
+    "femme": "img/genres/femme.svg",
+    "garcon": "img/genres/garcon.svg",
+    "fille": "img/genres/fille.svg",
+}

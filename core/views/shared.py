@@ -20,3 +20,10 @@ def first_error_message(error: ValidationError, default: str = "Une erreur est s
     return default
 
 
+def display_number_from_query(query: str) -> int | None:
+    """Parse a 1-4 digit display number such as 0042 or #42."""
+    value = (query or "").strip().lstrip("#")
+    if value.isdigit() and len(value) <= 4:
+        return int(value)
+    return None
+

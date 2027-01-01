@@ -70,6 +70,11 @@
       </div>
     </section>
 
+    <p class="public-staff-link">
+      <a href="{% url 'login' %}?next={{ next_url|urlencode }}">
+        Accès personnel au retrait
+      </a>
+    </p>
     <p class="public-foot">{{ site_name }} · Votre pressing de confiance</p>
   </div>
 </main>

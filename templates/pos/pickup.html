@@ -23,13 +23,13 @@
   <section class="pos-panel">
     <div class="pos-panel-head">
       <h2><i class="bi bi-search me-1"></i>Recherche</h2>
-      <span class="hint">N°, client, téléphone, reçu</span>
+      <span class="hint">N°, affichage, client, téléphone</span>
     </div>
     <div class="pos-panel-body tight">
       <div class="pos-search">
         <i class="bi bi-search"></i>
         <input type="search" name="q" class="form-control form-control-sm"
-               placeholder="Scanner ou saisir le numéro / nom / téléphone..."
+               placeholder="Scanner ou saisir le n°, l'affichage, le nom, le téléphone..."
                autocomplete="off" autofocus
                hx-get="{% url 'pickup_results' %}"
                hx-trigger="input changed delay:250ms, search"
@@ -42,7 +42,7 @@
     </div>
   </section>
 
-  <section class="pos-panel">
+  <section class="pos-panel pickup-order-panel" id="pickup-order-panel">
     <div class="pos-panel-head">
       <h2><i class="bi bi-bag-check me-1"></i>Commande</h2>
       <span class="hint">Vérification & encaissement</span>
@@ -78,7 +78,17 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
       </div>
       <div class="modal-body pt-2">
-        {% include "partials/ticket.html" with order=done_order print_only=False %}
+        {% include "pos/partials/display_number_hero.html" with order=done_order %}
+        <div class="done-summary">
+          <div>
+            <div class="label">Client</div>
+            <div class="value">{{ done_order.client.display_name }}</div>
+          </div>
+          <div>
+            <div class="label">Total</div>
+            <div class="value">{{ done_order.montant_total|money }}</div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer no-print">
         <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimer</button>
@@ -94,3 +104,16 @@
 {% endif %}
 {% endblock %}
 
+{% block scripts %}
+{% if selected_order %}
+<script>
+  window.addEventListener("load", function () {
+    if (!window.matchMedia("(max-width: 1031.98px)").matches) return;
+    const panel = document.getElementById("pickup-order-panel");
+    if (panel) {
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

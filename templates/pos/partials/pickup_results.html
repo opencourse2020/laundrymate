@@ -11,6 +11,7 @@
               hx-target="#pickup-detail"
               hx-swap="innerHTML">
         <div class="top">
+          <span class="display-number-chip" title="Numéro d'affichage">{{ item.affichage_display }}</span>
           <span class="numero">{{ item.numero }}</span>
           <span class="status-badge {{ item.statut_css }}">{{ item.get_statut_display }}</span>
           {% if item.urgence %}<span class="status-badge badge-orange"><i class="bi bi-fire"></i> Urgent</span>{% endif %}

@@ -11,6 +11,7 @@
     <div class="card mb-3">
       <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
         <span class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="display-number-chip" title="Numéro d'affichage">{{ order.affichage_display }}</span>
           <span class="title-mono fs-13">{{ order.numero }}</span>
           <span class="status-badge {{ order.statut_css }}">{{ order.get_statut_display }}</span>
           {% if order.urgence %}<span class="status-badge badge-orange"><i class="bi bi-fire"></i> Urgent</span>{% endif %}
@@ -59,6 +60,7 @@
                 </div>
                 <div class="order-line-meta">
                   {{ line.prestation.nom }}
+                  {% if line.genre %} · {{ line.get_genre_display }}{% endif %}
                   {% if line.couleur %} · Couleur : {{ line.couleur }}{% endif %}
                   {% if line.reserves %} · Réserves : {{ line.reserves }}{% endif %}
                 </div>
@@ -186,4 +188,3 @@
 <div class="print-only">
   {% include "partials/ticket.html" with order=order print_only=True %}
 </div>
-

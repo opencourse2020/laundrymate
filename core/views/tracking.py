@@ -1,4 +1,6 @@
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import urlencode
 
 from ..models import Commande
 
@@ -10,6 +12,8 @@ def tracking(request, tracking_uuid):
         ),
         tracking_uuid=tracking_uuid,
     )
+    if request.user.is_authenticated and request.user.is_staff:
+        return redirect(f"{reverse('pickup')}?order={order.pk}")
     if order.est_annule:
         current_step = -1
     elif order.est_retire:
@@ -30,6 +34,7 @@ def tracking(request, tracking_uuid):
     for index, step in enumerate(steps):
         step["done"] = index <= current_step
         step["current"] = index == current_step
+    next_url = f"{reverse('pickup')}?{urlencode({'order': order.pk})}"
     return render(
         request,
         "tracking/detail.html",
@@ -37,6 +42,6 @@ def tracking(request, tracking_uuid):
             "order": order,
             "steps": steps,
             "current_step": current_step,
+            "next_url": next_url,
         },
     )
-

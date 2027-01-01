@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, DecimalField, F, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -29,6 +29,8 @@ from .models import (
 
 MONEY = Decimal("0.01")
 ZERO = Decimal("0.00")
+AFFICHAGE_MAX = 10000
+AFFICHAGE_LOCK_KEY = 0x4C4D4146
 
 
 def money(value) -> Decimal:
@@ -59,6 +61,29 @@ def next_order_number() -> str:
     counter.value += 1
     counter.save(update_fields=["value"])
     return f"{prefix}{counter.value:04d}"
+
+
+def next_affichage() -> int:
+    """Return the lowest free 4-digit display number for an active order.
+
+    The advisory lock serialises concurrent allocations. It is released when the
+    surrounding order-creation transaction commits, so a number cannot be handed
+    to two active orders at once. Retired and cancelled orders release their
+    number because only active statuses are considered here.
+    """
+    if connection.vendor == "postgresql":
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [AFFICHAGE_LOCK_KEY])
+    used = set(
+        Commande.objects.filter(
+            statut__in=Commande.STATUTS_AFFICHAGE_ACTIFS,
+            affichage__isnull=False,
+        ).values_list("affichage", flat=True)
+    )
+    for candidate in range(AFFICHAGE_MAX):
+        if candidate not in used:
+            return candidate
+    raise ValidationError("Aucun numéro d'affichage n'est disponible. Libérez des commandes.")
 
 
 def record_payment(order: Commande, amount, mode: str, user=None, session=None) -> Paiement:
@@ -115,6 +140,7 @@ def _resolve_cart_lines(cart_lines: list[dict]):
     option_map = ArticleOption.objects.in_bulk(option_ids) if option_ids else {}
     custom_color_names = set(CouleurPersonnalisee.objects.values_list("nom", flat=True))
     valid_colors = {item["nom"] for item in STANDARD_COLORS} | custom_color_names
+    valid_genres = {value for value, _label in CommandeLigne.Genre.choices}
 
     resolved = []
     for line in cart_lines:
@@ -155,6 +181,10 @@ def _resolve_cart_lines(cart_lines: list[dict]):
         if unknown:
             raise ValidationError(f"Couleur inconnue : {unknown[0]}.")
 
+        genre = str(line.get("genre") or "").strip()
+        if genre and genre not in valid_genres:
+            raise ValidationError("Genre / âge invalide.")
+
         resolved.append(
             {
                 "article": article,
@@ -163,6 +193,7 @@ def _resolve_cart_lines(cart_lines: list[dict]):
                 "prix": prix,
                 "quantite": quantite,
                 "couleurs": colors,
+                "genre": genre,
                 "reserves": str(line.get("reserves", "")).strip()[:255],
             }
         )
@@ -205,12 +236,14 @@ def create_order(
     if timezone.is_naive(date_retrait_prevue):
         date_retrait_prevue = timezone.make_aware(date_retrait_prevue)
 
+    affichage = next_affichage()
     order = None
     for attempt in range(4):
         try:
             with transaction.atomic():
                 order = Commande.objects.create(
                     numero=next_order_number(),
+                    affichage=affichage,
                     client=client,
                     date_retrait_prevue=date_retrait_prevue,
                     urgence=bool(urgence),
@@ -235,6 +268,7 @@ def create_order(
             quantite=line["quantite"],
             reserves=line["reserves"],
             couleur=", ".join(line["couleurs"]),
+            genre=line["genre"],
             statut=CommandeLigne.Statut.RECU,
         )
 
@@ -244,7 +278,12 @@ def create_order(
     audit(
         "creation_commande",
         order.numero,
-        {"client_id": client.pk, "total": str(total), "lignes": len(resolved)},
+        {
+            "client_id": client.pk,
+            "total": str(total),
+            "lignes": len(resolved),
+            "affichage": affichage,
+        },
         user,
     )
     return order
