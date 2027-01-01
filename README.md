@@ -157,6 +157,9 @@ started the local PostgreSQL instance itself, it stops it on exit.
   the article picker takes 70% and the right column takes 30%, with the
   collapsible client card stacked above the cart. Below 1032 px the client card
   moves above the article picker and the workspace stacks for tablets/phones.
+- Article tiles use a centred six-column layout on tablets and desktops with
+  larger portrait thumbnails. Phones step down to four and then three columns
+  so the images stay readable and easy to tap.
 - **Dépôt**: select a regular client or create a walk-in client (`Passage`).
   Prestations are shown as selectable buttons. Clicking an article opens a
   modal with its variants, required genre/age picture buttons, priced

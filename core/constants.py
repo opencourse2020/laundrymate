@@ -28,8 +28,8 @@ PRODUCTION_STEP_LABELS = {
 }
 
 GENRE_IMAGE_FILES = {
-    "homme": "img/genres/homme.svg",
-    "femme": "img/genres/femme.svg",
-    "garcon": "img/genres/garcon.svg",
-    "fille": "img/genres/fille.svg",
+    "homme": "img/genres/homme.webp",
+    "femme": "img/genres/femme.webp",
+    "garcon": "img/genres/garcon.webp",
+    "fille": "img/genres/fille.webp",
 }

@@ -41,10 +41,10 @@ related screens together so there are six main navigation entries:
    centred two-column grid (article picker 70%, client/cart column 30%, 75% of
    the remaining width); the page itself does not scroll.
    - **Dépôt** tab: collapsible client/context card above the cart on desktop
-     (above the article picker below 1032 px), article photo grid, prestation
-     buttons, cart, urgent flag, pickup date, discount, notes,
-     payment-at-deposit, genre/age picture buttons and one-row colour palette
-     with an **Autres couleurs** control.
+     (above the article picker below 1032 px), six-per-row centred article photo
+     grid with larger thumbnails, prestation buttons, cart, urgent flag, pickup
+     date, discount, notes, payment-at-deposit, genre/age picture buttons and
+     one-row colour palette with an **Autres couleurs** control.
    - **Retrait** tab: search by order number, display number, client or phone,
      verify items, collect the balance and mark the order picked up.
 2. **Tableau de bord** (`/dashboard/`) — one operational dashboard: daily

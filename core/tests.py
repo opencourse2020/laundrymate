@@ -352,7 +352,7 @@ class PosViewTests(LaundryTestData):
         self.assertContains(response, "Manches longues")
         for label in ["Homme", "Femme", "Garçon", "Fille"]:
             self.assertContains(response, label)
-        self.assertContains(response, "img/genres/homme.svg")
+        self.assertContains(response, "img/genres/homme.webp")
         self.assertContains(response, "15,00 MAD")
         self.assertEqual(
             response.context["selected_service_id"], self.pressing.pk
