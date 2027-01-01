@@ -22,10 +22,12 @@ from ..models import (
     CouleurPersonnalisee,
     Paiement,
     Prestation,
+    Remise,
     Tarif,
 )
 from ..pos import (
-    POS_REMISE_KEY,
+    POS_EXTRA_REMISE_KEY,
+    POS_REMISE_ID_KEY,
     add_configured_line,
     add_to_cart,
     build_pos_context,
@@ -36,7 +38,8 @@ from ..pos import (
     get_cart,
     get_selected_client,
     save_cart,
-    set_remise,
+    set_extra_remise,
+    set_selected_remise,
     set_selected_client,
 )
 from ..services import create_order, create_passage_client, pickup_order
@@ -347,7 +350,8 @@ def pos_cart_clear(request):
     if request.method != "POST":
         raise Http404
     save_cart(request.session, [])
-    request.session.pop(POS_REMISE_KEY, None)
+    request.session.pop(POS_EXTRA_REMISE_KEY, None)
+    request.session.pop(POS_REMISE_ID_KEY, None)
     return _cart_response(request)
 
 
@@ -426,24 +430,39 @@ def pos_line_remove(request, key):
     cart = [line for line in get_cart(request.session) if line.get("key") != key]
     save_cart(request.session, cart)
     if not cart:
-        request.session.pop(POS_REMISE_KEY, None)
+        request.session.pop(POS_EXTRA_REMISE_KEY, None)
+        request.session.pop(POS_REMISE_ID_KEY, None)
     return _cart_response(request)
 
 
 def pos_cart_discount(request):
     if request.method != "POST":
         raise Http404
-    raw = (request.POST.get("remise") or "0").strip().replace(",", ".")
+    raw = (request.POST.get("extra_remise") or "0").strip().replace(",", ".")
     try:
         value = Decimal(raw or "0")
     except (InvalidOperation, ValueError):
-        return _cart_response(request, "Remise invalide.")
+        return _cart_response(request, "Extra-Remise invalide.")
     if value < 0:
-        return _cart_response(request, "La remise ne peut pas être négative.")
-    subtotal = cart_context(request.session)["subtotal"]
+        return _cart_response(request, "L'extra-remise ne peut pas être négative.")
+    subtotal = cart_context(request.session)["remise_base"]
     if value > subtotal:
         value = subtotal
-    set_remise(request.session, value)
+    set_extra_remise(request.session, value)
+    return _cart_response(request)
+
+
+def pos_cart_remise(request):
+    if request.method != "POST":
+        raise Http404
+    remise_id = (request.POST.get("remise_id") or "").strip()
+    if remise_id:
+        remise = Remise.objects.filter(pk=remise_id).first()
+        if remise is None:
+            return _cart_response(request, "Remise introuvable.")
+        set_selected_remise(request.session, remise)
+    else:
+        set_selected_remise(request.session, None)
     return _cart_response(request)
 
 
@@ -491,7 +510,8 @@ def pos_checkout(request):
             date_retrait_prevue=pickup_at,
             urgence=form.cleaned_data["urgence"],
             notes=form.cleaned_data["notes"],
-            remise=form.cleaned_data.get("remise") or Decimal("0.00"),
+            remise=cart["remise"],
+            extra_remise=form.cleaned_data.get("extra_remise") or Decimal("0.00"),
             payment_amount=form.cleaned_data.get("payment_amount") or Decimal("0.00"),
             payment_mode=form.cleaned_data.get("payment_mode") or Paiement.Mode.ESPECES,
             user=request.user,

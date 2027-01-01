@@ -20,6 +20,7 @@ from .models import (
     Paiement,
     Prestation,
     RecuCarnet,
+    Remise,
     Tarif,
 )
 from .services import (
@@ -177,15 +178,43 @@ class OrderServiceTests(LaundryTestData):
     def test_order_uses_server_prices_and_discount(self):
         order = self.make_order(
             cart_lines=[self.line(quantity=2, couleurs=["Blanc", "Bleu"])],
-            remise=Decimal("5.00"),
+            extra_remise=Decimal("5.00"),
         )
         self.assertEqual(order.montant_total, Decimal("25.00"))
-        self.assertEqual(order.remise, Decimal("5.00"))
+        self.assertEqual(order.extra_remise, Decimal("5.00"))
         line = order.lignes.get()
         self.assertEqual(line.prix_unitaire, Decimal("15.00"))
         self.assertEqual(line.total, Decimal("30.00"))
         self.assertEqual(line.couleur, "Blanc, Bleu")
         self.assertTrue(order.numero.endswith("-0001"))
+
+    def test_percentage_remise_applies_before_extra_remise(self):
+        remise = Remise.objects.create(
+            nom="Fidélité", description="Client fidèle", pourcentage=Decimal("10.00")
+        )
+        order = self.make_order(
+            cart_lines=[self.line(prestation=self.washing, quantity=2)],
+            remise=remise,
+            extra_remise=Decimal("4.00"),
+        )
+        self.assertEqual(order.montant_total, Decimal("14.00"))
+        self.assertEqual(order.sous_total, Decimal("20.00"))
+        self.assertEqual(order.remise, remise)
+        self.assertEqual(order.remise_nom, "Fidélité")
+        self.assertEqual(order.remise_pourcentage, Decimal("10.00"))
+        self.assertEqual(order.remise_montant, Decimal("2.00"))
+        self.assertEqual(order.extra_remise, Decimal("4.00"))
+
+    def test_extra_remise_is_validated_after_percentage_remise(self):
+        remise = Remise.objects.create(
+            nom="Fidélité", pourcentage=Decimal("10.00")
+        )
+        with self.assertRaises(ValidationError):
+            self.make_order(
+                cart_lines=[self.line(prestation=self.washing, quantity=2)],
+                remise=remise,
+                extra_remise=Decimal("19.00"),
+            )
 
     def test_missing_tariff_is_rejected(self):
         article = Article.objects.create(nom="Sans tarif")
@@ -353,7 +382,7 @@ class PosViewTests(LaundryTestData):
         for label in ["Homme", "Femme", "Garçon", "Fille"]:
             self.assertContains(response, label)
         self.assertContains(response, "img/genres/homme.webp")
-        self.assertContains(response, "15,00 MAD")
+        self.assertContains(response, "15,00 DH")
         self.assertEqual(
             response.context["selected_service_id"], self.pressing.pk
         )
@@ -441,6 +470,82 @@ class PosViewTests(LaundryTestData):
         self.assertNotIn("Option :", html)
         self.assertNotIn("Couleur :", html)
 
+    def test_ticket_prints_percentage_remise_then_extra_remise(self):
+        remise = Remise.objects.create(
+            nom="Fidélité", pourcentage=Decimal("10.00")
+        )
+        order = self.make_order(
+            cart_lines=[self.line(prestation=self.washing, quantity=2)],
+            remise=remise,
+            extra_remise=Decimal("4.00"),
+        )
+        request = RequestFactory().get("/", HTTP_HOST="localhost")
+        html = render_to_string(
+            "partials/ticket.html",
+            {"order": order, "request": request, "print_only": True},
+        )
+        self.assertIn("Remise · Fidélité (10%)", html)
+        self.assertIn("Extra-Remise", html)
+        self.assertIn("14,00 DH", html)
+
+    def test_remise_is_applied_before_extra_remise_at_checkout(self):
+        self._select_customer()
+        self._add_shirt()
+        key = self.client.session["pos_cart"][0]["key"]
+        self.client.post(
+            reverse("pos_line_update", args=[key]),
+            {"field": "quantity", "quantite": "2"},
+        )
+        remise = Remise.objects.create(
+            nom="Fidélité", pourcentage=Decimal("10.00")
+        )
+        response = self.client.post(
+            reverse("pos_cart_remise"), {"remise_id": remise.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.session["pos_remise_id"], remise.pk)
+        self.assertContains(response, "Remise · Fidélité (10%)")
+        self.client.post(
+            reverse("pos_cart_discount"), {"extra_remise": "5"}
+        )
+        response = self.client.post(
+            reverse("pos_checkout"),
+            {
+                "retrait_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
+                "retrait_heure": "18:00",
+                "extra_remise": "5.00",
+                "payment_amount": "0",
+                "payment_mode": Paiement.Mode.ESPECES,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        order = Commande.objects.get()
+        self.assertEqual(order.montant_total, Decimal("22.00"))
+        self.assertEqual(order.remise, remise)
+        self.assertEqual(order.remise_montant, Decimal("3.00"))
+        self.assertEqual(order.extra_remise, Decimal("5.00"))
+
+    def test_catalog_remise_create_list_and_delete(self):
+        response = self.client.post(
+            reverse("remise_create"),
+            {
+                "nom": "Fidélité",
+                "description": "Client fidèle",
+                "pourcentage": "10",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        remise = Remise.objects.get(nom="Fidélité")
+        self.assertEqual(remise.pourcentage, Decimal("10.00"))
+        response = self.client.get(reverse("catalog"), {"tab": "remises"})
+        self.assertContains(response, "Fidélité")
+        self.assertContains(response, "10%")
+        response = self.client.post(
+            reverse("remise_delete", args=[remise.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Remise.objects.filter(pk=remise.pk).exists())
+
     def test_cart_add_update_and_discount(self):
         self._select_customer()
         self._add_shirt()
@@ -461,13 +566,13 @@ class PosViewTests(LaundryTestData):
                 "reserves": "Tache",
             },
         )
-        self.client.post(reverse("pos_cart_discount"), {"remise": "5"})
+        self.client.post(reverse("pos_cart_discount"), {"extra_remise": "5"})
         cart = self.client.session["pos_cart"]
         self.assertEqual(cart[0]["quantite"], 2)
         self.assertEqual(cart[0]["couleurs"], ["Blanc", "Bleu"])
         self.assertEqual(cart[0]["genre"], "femme")
         self.assertEqual(cart[0]["reserves"], "Tache")
-        self.assertEqual(self.client.session["pos_remise"], "5.00")
+        self.assertEqual(self.client.session["pos_extra_remise"], "5.00")
 
         response = self.client.post(
             reverse("pos_cart_add"),
@@ -483,7 +588,7 @@ class PosViewTests(LaundryTestData):
             {
                 "retrait_date": (timezone.localdate() + timedelta(days=2)).isoformat(),
                 "retrait_heure": "18:00",
-                "remise": "0",
+                "extra_remise": "0",
                 "payment_amount": "0",
                 "payment_mode": Paiement.Mode.ESPECES,
             },
@@ -502,7 +607,7 @@ class PosViewTests(LaundryTestData):
                 "retrait_heure": "18:00",
                 "urgence": "on",
                 "notes": "Bouton manquant",
-                "remise": "0",
+                "extra_remise": "0",
                 "payment_amount": "5.00",
                 "payment_mode": Paiement.Mode.ESPECES,
             },

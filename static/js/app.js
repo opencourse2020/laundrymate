@@ -32,7 +32,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 6000);
 
   syncAllColorForms();
+  collapseClientForDesktopCart();
 });
+
+function collapseClientForDesktopCart() {
+  if (!window.matchMedia("(min-width: 1032px)").matches || !window.bootstrap) return;
+  const body = document.getElementById("client-panel-body");
+  const clientCard = document.querySelector("#client-panel .client-card");
+  const cartLine = document.querySelector("#cart-panel .cart-line");
+  if (body && clientCard && cartLine) {
+    bootstrap.Collapse.getOrCreateInstance(body, { toggle: false }).hide();
+  }
+}
 
 function syncColorForm(form) {
   if (!form || !form.classList.contains("color-form")) return;
@@ -158,6 +169,7 @@ document.addEventListener("keydown", (event) => {
 // Re-apply colour limits after HTMX replaces the cart, matrix or modal content.
 document.body.addEventListener("htmx:afterSwap", () => {
   syncAllColorForms();
+  collapseClientForDesktopCart();
   if (window.bootstrap) {
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
       bootstrap.Tooltip.getOrCreateInstance(element);
@@ -170,4 +182,5 @@ document.body.addEventListener("articleAdded", () => {
   if (modalEl && window.bootstrap) {
     bootstrap.Modal.getOrCreateInstance(modalEl).hide();
   }
+  collapseClientForDesktopCart();
 });

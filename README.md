@@ -155,32 +155,43 @@ started the local PostgreSQL instance itself, it stops it on exit.
   hovered (or focused with the keyboard).
 - On desktop the POS uses a centred two-column grid (75% of the remaining width):
   the article picker takes 70% and the right column takes 30%, with the
-  collapsible client card stacked above the cart. Below 1032 px the client card
-  moves above the article picker and the workspace stacks for tablets/phones.
+  collapsible client card stacked above the cart. Once the cart contains an item
+  on desktop, the client card tucks itself away so the basket has room; expand
+  it from its header to edit the pickup date/time, urgency or notes. Below
+  1032 px the client card moves above the article picker and the workspace
+  stacks for tablets/phones.
 - Article tiles use a centred six-column layout on tablets and desktops with
-  larger portrait thumbnails. Phones step down to four and then three columns
-  so the images stay readable and easy to tap.
+  larger 4:3 thumbnails; all four rows of the sample grid are visible at
+  1366 × 768. Phones step down to four and then three columns so the images
+  stay readable and easy to tap.
 - **Dépôt**: select a regular client or create a walk-in client (`Passage`).
   Prestations are shown as selectable buttons. Clicking an article opens a
   modal with its variants, required genre/age picture buttons, priced
   prestations and one-row colour palette, in that order, before adding it to
   the cart. The colour palette has an **Autres couleurs** button for the custom
-  colours configured in Catalogue. The client card can be collapsed from its
-  header; the selected client name remains visible while collapsed. The cart is
-  stored in the Django session, so the browser can be refreshed without losing
-  the ticket.
+  colours configured in Catalogue. The selected client name remains visible
+  while the card is collapsed. The cart is stored in the Django session, so the
+  browser can be refreshed without losing the ticket.
 - Each cart row supports service, quantity, colours, genre/age, article variant
   and reserves. Colours are capped at one per item, like the original app.
 - Every active order receives a reusable **4-digit display number** (`0000` to
   `9999`) when it is confirmed. All articles in the order share it, it is
   released when the order is picked up or cancelled, and it is shown in the
   confirmation dialog, at pickup and on the printed ticket.
-- Click **Valider le dépôt** to enter the pickup date/time, urgency, notes,
-  discount and an optional deposit. Prices always come from the tariff matrix
-  on the server; the browser cannot override them.
+- Pickup date/time, urgency and notes live in the client card. Click
+  **Valider le dépôt** to choose an optional deposit and confirm the order.
+  Prices always come from the tariff matrix on the server; the browser cannot
+  override them.
+- Catalogue **Remises** are selectable as buttons below the subtotal. The chosen
+  percentage is the **Remise** and applies first; the amount field is the
+  **Extra-Remise** and applies after. For example: subtotal 20 DH, Remise 10%,
+  Extra-Remise 4 DH → total 14 DH. The applied discount snapshots its name,
+  percentage and amount on the order.
 - The final ticket is printable in 80 mm format, contains a tracking QR code
   and prints each line's option, genre/age and colour values without the
   “Option”/“Couleur” labels, plus the display number.
+- On phones and tablets, matching bottom padding keeps the final **Valider le
+  dépôt** and **Passer au retrait** actions fully above the fixed navigation.
 - **Retrait** tab: search by order number, display number, client name, phone or
   receipt number. Verify the items, collect any balance and validate the
   pickup.
@@ -212,8 +223,9 @@ balance and complete order history.
 
 The original price matrix is preserved as an inline-editable grid. Click a
 cell, type a price and press Enter; clear the field to remove a price. The
-same page manages article photos, variants, services, custom colours, CSV
-export and a print/PDF-ready price list.
+same page manages article photos, variants, services, custom colours,
+percentage discounts (name, description, percentage), CSV export and a
+print/PDF-ready price list.
 
 ### Caisse & reçus
 
@@ -276,7 +288,7 @@ Alternatively pass `-DatabaseUrl` to a first setup run.
 
 ### Time zone and currency
 
-- Currency is **MAD**.
+- Currency is **DH**.
 - Default time zone is `Africa/Casablanca` (set `DJANGO_TIME_ZONE` in `.env` to
   change it).
 
@@ -350,9 +362,9 @@ database itself starts with a clean catalogue and no fake orders.
 
 ![Display number confirmation](docs/screenshots/05-pos-done.png)
 
-![Panier](docs/screenshots/03-pos-cart.png)
+![Basket with a catalogue Remise and an Extra-Remise](docs/screenshots/03-pos-cart.png)
 
-![Client card collapsed above the cart](docs/screenshots/21-client-collapsed.png)
+![Client card expanded to enter pickup details](docs/screenshots/21-client-expanded.png)
 
 ![Pickup with highlighted display number](docs/screenshots/14-pickup-detail.png)
 
@@ -361,5 +373,9 @@ database itself starts with a clean catalogue and no fake orders.
 ![Tableau de bord](docs/screenshots/06-dashboard.png)
 
 ![Catalogue](docs/screenshots/08-catalog.png)
+
+![Catalogue percentage discounts](docs/screenshots/24-catalog-remises.png)
+
+![Mobile basket with the validation button above the bottom navigation](docs/screenshots/25-mobile-cart-bottom.png)
 
 ![Sidebar expanded on hover](docs/screenshots/18-sidebar-hover.png)

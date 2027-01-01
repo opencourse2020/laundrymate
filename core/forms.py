@@ -13,6 +13,7 @@ from .models import (
     CouleurPersonnalisee,
     Paiement,
     Prestation,
+    Remise,
 )
 
 
@@ -155,8 +156,8 @@ class CheckoutForm(StyledFormMixin, forms.Form):
             }
         ),
     )
-    remise = forms.DecimalField(
-        label="Remise",
+    extra_remise = forms.DecimalField(
+        label="Extra-Remise",
         required=False,
         min_value=0,
         max_digits=10,
@@ -167,7 +168,7 @@ class CheckoutForm(StyledFormMixin, forms.Form):
                 "min": "0",
                 "placeholder": "0,00",
                 "form": "pos-checkout-form",
-                "id": "pos-remise",
+                "id": "pos-extra-remise",
             }
         ),
     )
@@ -192,7 +193,7 @@ class CheckoutForm(StyledFormMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
-        for name in ["retrait_date", "retrait_heure", "urgence", "notes", "remise"]:
+        for name in ["retrait_date", "retrait_heure", "urgence", "notes", "extra_remise"]:
             self.fields[name].widget.attrs["form"] = "pos-checkout-form"
 
     def clean_payment_amount(self):
@@ -201,7 +202,7 @@ class CheckoutForm(StyledFormMixin, forms.Form):
 
 class PaymentForm(StyledFormMixin, forms.Form):
     amount = forms.DecimalField(
-        label="Montant (MAD)",
+        label="Montant (DH)",
         min_value=0.01,
         max_digits=10,
         decimal_places=2,
@@ -359,6 +360,28 @@ class ColorForm(StyledFormMixin, forms.ModelForm):
         self.style_fields()
 
 
+class RemiseForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = Remise
+        fields = ["nom", "description", "pourcentage"]
+        labels = {
+            "nom": "Nom",
+            "description": "Description",
+            "pourcentage": "Pourcentage (%)",
+        }
+        widgets = {
+            "nom": forms.TextInput(attrs={"placeholder": "Ex : Fidélité"}),
+            "description": forms.TextInput(attrs={"placeholder": "Optionnel"}),
+            "pourcentage": forms.NumberInput(
+                attrs={"step": "0.01", "min": "0.01", "max": "100"}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.style_fields()
+
+
 class ReceiptBookForm(StyledFormMixin, forms.Form):
     debut = forms.IntegerField(
         label="Numéro de début",
@@ -374,7 +397,7 @@ class ReceiptBookForm(StyledFormMixin, forms.Form):
 
 class OpenCashForm(StyledFormMixin, forms.Form):
     fond_caisse = forms.DecimalField(
-        label="Fond de caisse initial (MAD)",
+        label="Fond de caisse initial (DH)",
         min_value=0,
         max_digits=10,
         decimal_places=2,
@@ -394,7 +417,7 @@ class OpenCashForm(StyledFormMixin, forms.Form):
 
 class ExpenseForm(StyledFormMixin, forms.Form):
     montant = forms.DecimalField(
-        label="Montant (MAD)",
+        label="Montant (DH)",
         min_value=0.01,
         max_digits=10,
         decimal_places=2,
@@ -413,7 +436,7 @@ class ExpenseForm(StyledFormMixin, forms.Form):
 
 class CloseCashForm(StyledFormMixin, forms.Form):
     total_reel = forms.DecimalField(
-        label="Total réel en caisse (MAD)",
+        label="Total réel en caisse (DH)",
         min_value=0,
         max_digits=10,
         decimal_places=2,

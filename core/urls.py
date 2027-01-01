@@ -20,6 +20,7 @@ urlpatterns = [
     path("pos/cart/line/<str:key>/remove/", views.pos_line_remove, name="pos_line_remove"),
     path("pos/cart/clear/", views.pos_cart_clear, name="pos_cart_clear"),
     path("pos/cart/discount/", views.pos_cart_discount, name="pos_cart_discount"),
+    path("pos/cart/remise/", views.pos_cart_remise, name="pos_cart_remise"),
     path("pos/checkout/", views.pos_checkout, name="pos_checkout"),
     path(
         "pos/articles/<int:article_id>/choose/",
@@ -67,6 +68,8 @@ urlpatterns = [
     ),
     path("catalog/colors/new/", views.color_create, name="color_create"),
     path("catalog/colors/<int:pk>/delete/", views.color_delete, name="color_delete"),
+    path("catalog/remises/new/", views.remise_create, name="remise_create"),
+    path("catalog/remises/<int:pk>/delete/", views.remise_delete, name="remise_delete"),
     path("catalog/export/csv/", views.catalog_export_csv, name="catalog_export_csv"),
     path("catalog/export/print/", views.catalog_print, name="catalog_print"),
 

@@ -68,7 +68,7 @@
                 <div class="d-flex align-items-center gap-2">
                   <label class="flex-grow-1 fs-12 text-slate-500" for="{{ field.id_for_label }}">{{ prestation.nom }}</label>
                   {{ field }}
-                  <span class="fs-10 text-faint">MAD</span>
+                  <span class="fs-10 text-faint">DH</span>
                 </div>
                 {% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
               {% endfor %}
@@ -160,4 +160,3 @@
 </div>
 {% endif %}
 {% endblock %}
-

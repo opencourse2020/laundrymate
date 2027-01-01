@@ -140,8 +140,14 @@
       <div class="card-body">
         <div class="order-totals mb-3">
           <div class="row-line"><span>Sous-total</span><span>{{ order|sous_total|money }}</span></div>
-          {% if order.remise %}
-            <div class="row-line"><span>Remise</span><span>-{{ order.remise|money }}</span></div>
+          {% if order.remise_montant %}
+            <div class="row-line">
+              <span>Remise{% if order.remise_nom %} · {{ order.remise_nom }}{% endif %} ({{ order.remise_pourcentage|floatformat:"-2" }}%)</span>
+              <span>-{{ order.remise_montant|money }}</span>
+            </div>
+          {% endif %}
+          {% if order.extra_remise %}
+            <div class="row-line"><span>Extra-Remise</span><span>-{{ order.extra_remise|money }}</span></div>
           {% endif %}
           <div class="row-line strong"><span>Total</span><span>{{ order.montant_total|money }}</span></div>
           <div class="row-line"><span>Payé</span><span class="text-emerald">{{ order.montant_paye|money }}</span></div>

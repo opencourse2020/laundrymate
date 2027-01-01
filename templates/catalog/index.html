@@ -25,6 +25,7 @@
   <a class="{% if tab == 'articles' %}active{% endif %}" href="?tab=articles">Articles <span class="text-faint">· {{ article_count }}</span></a>
   <a class="{% if tab == 'prestations' %}active{% endif %}" href="?tab=prestations">Prestations <span class="text-faint">· {{ prestation_count }}</span></a>
   <a class="{% if tab == 'couleurs' %}active{% endif %}" href="?tab=couleurs">Couleurs <span class="text-faint">· {{ color_count }}</span></a>
+  <a class="{% if tab == 'remises' %}active{% endif %}" href="?tab=remises">Remises <span class="text-faint">· {{ remise_count }}</span></a>
 </div>
 
 {% if tab == 'tarifs' %}
@@ -172,6 +173,36 @@
   {% else %}
     <div class="card"><div class="empty-state"><i class="bi bi-palette"></i><h3>Aucune couleur personnalisée</h3><p>Ajoutez une teinte utilisée régulièrement pour la retrouver dans le sélecteur du panier.</p><button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#color-modal">Ajouter une couleur</button></div></div>
   {% endif %}
+
+{% elif tab == 'remises' %}
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="fs-11 text-faint">Remises sélectionnables dans le panier ; appliquées avant l'Extra-Remise.</span>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#remise-modal">
+      <i class="bi bi-plus-lg me-1"></i>Nouvelle remise
+    </button>
+  </div>
+  {% if remises %}
+    <div class="service-grid">
+      {% for remise in remises %}
+        <div class="service-card">
+          <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <div class="name">{{ remise.nom }}</div>
+              <span class="status-badge badge-emerald">{{ remise.pourcentage|floatformat:"-2" }}%</span>
+            </div>
+            <div class="desc">{{ remise.description|default:"Sans description" }}</div>
+          </div>
+          <form method="post" action="{% url 'remise_delete' remise.pk %}" class="inline-form"
+                onsubmit="return confirm('Supprimer la remise {{ remise.nom|escapejs }} ?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-icon danger" title="Supprimer"><i class="bi bi-trash3"></i></button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card"><div class="empty-state"><i class="bi bi-percent"></i><h3>Aucune remise</h3><p>Créez des remises en pourcentage à proposer au comptoir.</p><button type="button" class="btn btn-primary btn-sm mt-3" data-bs-toggle="modal" data-bs-target="#remise-modal">Ajouter une remise</button></div></div>
+  {% endif %}
 {% endif %}
 
 <div class="modal fade" id="prestation-modal" tabindex="-1" aria-hidden="true">
@@ -211,5 +242,23 @@
     </div>
   </div>
 </div>
-{% endblock %}
 
+<div class="modal fade" id="remise-modal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><i class="bi bi-percent me-1 text-teal"></i>Nouvelle remise</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form method="post" action="{% url 'remise_create' %}">
+        {% csrf_token %}
+        <div class="modal-body">{% include "partials/form_fields.html" with form=remise_form %}</div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">Ajouter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

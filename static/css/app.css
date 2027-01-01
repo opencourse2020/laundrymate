@@ -1859,6 +1859,12 @@ textarea {
   .more-colors-toggle {
     min-height: 46px;
   }
+
+  .discount-choice {
+    min-height: 40px;
+    padding: 6px 9px;
+    font-size: 0.7rem;
+  }
 }
 
 .btn,
@@ -1931,7 +1937,7 @@ textarea {
 .article-tile .thumb {
   position: relative;
   display: flex;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -2230,6 +2236,63 @@ textarea {
   padding: 3px 6px;
   font-size: 0.72rem;
   text-align: right;
+}
+
+.discount-picker {
+  margin: 6px 0 4px;
+}
+
+.discount-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.discount-options > label {
+  position: relative;
+  display: inline-flex;
+}
+
+.discount-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.discount-choice {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  padding: 4px 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #64748b;
+  font-size: 0.64rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.discount-radio:checked + .discount-choice {
+  border-color: #0d9488;
+  background: #f0fdfa;
+  color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.12);
+}
+
+.discount-radio:focus-visible + .discount-choice {
+  outline: 2px solid rgba(13, 148, 136, 0.35);
+  outline-offset: 1px;
+}
+
+.discount-row {
+  color: #be123c;
+  font-weight: 600;
 }
 
 .total-row.grand {
@@ -3042,7 +3105,10 @@ textarea {
 /* ---------- Catalogue ---------- */
 
 .catalog-tabs {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
   gap: 3px;
   padding: 3px;
   margin-bottom: 14px;
@@ -3051,11 +3117,13 @@ textarea {
 }
 
 .catalog-tabs a {
+  flex: 0 0 auto;
   padding: 6px 14px;
   border-radius: 8px;
   color: #64748b;
   font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .catalog-tabs a.active {
@@ -4059,8 +4127,14 @@ textarea {
 }
 
 @media (max-width: 991.98px) {
+  html,
   body {
-    padding-bottom: 58px;
+    height: auto;
+  }
+
+  body {
+    min-height: 100vh;
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
   }
 
   .app-shell {

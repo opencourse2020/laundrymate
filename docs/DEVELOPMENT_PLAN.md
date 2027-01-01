@@ -42,9 +42,10 @@ related screens together so there are six main navigation entries:
    the remaining width); the page itself does not scroll.
    - **Dépôt** tab: collapsible client/context card above the cart on desktop
      (above the article picker below 1032 px), six-per-row centred article photo
-     grid with larger thumbnails, prestation buttons, cart, urgent flag, pickup
-     date, discount, notes, payment-at-deposit, genre/age picture buttons and
-     one-row colour palette with an **Autres couleurs** control.
+     grid with larger 4:3 thumbnails, prestation buttons, cart, urgent flag,
+     pickup date, notes, selectable catalogue discounts, payment-at-deposit,
+     genre/age picture buttons and one-row colour palette with an **Autres
+     couleurs** control.
    - **Retrait** tab: search by order number, display number, client or phone,
      verify items, collect the balance and mark the order picked up.
 2. **Tableau de bord** (`/dashboard/`) — one operational dashboard: daily
@@ -57,8 +58,8 @@ related screens together so there are six main navigation entries:
    progress without a separate production module.
 4. **Clients** (`/clients/`) — search, create/edit, order history and balances.
 5. **Catalogue** (`/catalog/`) — one page with tabs for the price matrix,
-   articles and services. Inline price editing, article photos, variants and
-   CSV / print export.
+   articles, services, colours and percentage discounts. Inline price editing,
+   article photos, variants and CSV / print export.
 6. **Caisse** (`/cash/`) — cash sessions, expenses, payment breakdown and
    receipt-book management in two tabs.
 
@@ -79,9 +80,11 @@ Secondary supporting screens:
 - `ArticleOption`: article variant (name, description, image).
 - `Prestation`: service name and description.
 - `Tarif`: unique article × service price.
+- `Remise`: catalogue percentage discount with name, description and percentage.
 - `Commande`: unique number, reusable 4-digit display number, client,
-  deposit/pickup dates, status, urgent flag, notes, discount, computed total,
-  paid amount, tracking UUID.
+  deposit/pickup dates, status, urgent flag, notes, selected `Remise`, its
+  name/percentage/amount snapshots, `Extra-Remise` amount, computed total, paid
+  amount, tracking UUID.
 - `CommandeLigne`: order, article, optional variant snapshot, genre/age, service,
   unit price snapshot, quantity, reserves, colours, production status,
   timestamps.
@@ -102,8 +105,9 @@ changes never rewrite past tickets. Totals are recalculated server-side.
   hover/focus), 56 px top bar and the remaining height for the POS workspace.
 - Two visible columns on desktop: article picker and the right-hand client/cart
   column. The grid is width 75%, with 70/30 columns and equal side margins. The
-  client card stacks above the cart and is collapsible; below 1032 px it moves
-  above the article picker and the page may scroll.
+  client card stacks above the cart and is collapsible; on desktop it tucks
+  away automatically once the cart contains an item so the basket has room.
+  Below 1032 px it moves above the article picker and the page may scroll.
 - Clicking an article opens the option modal. It lists article variants,
   required genre/age picture buttons, priced prestation buttons and colours in
   that order. Cart rows expose quantity, service, price, genre/age, colour
@@ -111,6 +115,10 @@ changes never rewrite past tickets. Totals are recalculated server-side.
 - The standard palette fits a single row on large screens; **Autres couleurs**
   reveals the custom colours configured in Catalogue. Colour counts are still
   capped by quantity.
+- Catalogue percentage discounts appear as selectable basket buttons below the
+  subtotal. The chosen percentage is the **Remise** and applies before the
+  fixed **Extra-Remise** amount: `Total = (sous-total × (1 − Remise %)) −
+  Extra-Remise`.
 - Each active order receives the lowest free 4-digit display number inside the
   order transaction. A PostgreSQL advisory lock serialises allocation and a
   partial unique constraint protects active orders; pickup/cancellation frees
@@ -122,6 +130,8 @@ changes never rewrite past tickets. Totals are recalculated server-side.
   "Voir la commande" and "Nouveau dépôt". The draft is cleared server-side.
 - On screens below 1200 px the workspace stacks naturally and the page may
   scroll; the one-screen guarantee targets desktop POS terminals.
+- On phones and tablets the fixed bottom navigation is offset by body padding,
+  so the final basket and pickup actions remain fully tappable.
 
 ## 6. Improvements over the current app
 
@@ -177,8 +187,9 @@ changes never rewrite past tickets. Totals are recalculated server-side.
 
 - Fresh setup completes from an empty workspace with one command.
 - All routes are usable at 1366 × 768; the desktop POS does not scroll as a page.
-- Django tests cover auth, catalogue pricing, order creation, display-number
-  allocation/release, payments, pickup, cash totals and receipt numbering.
+- Django tests cover auth, catalogue pricing and discounts, order creation,
+  display-number allocation/release, payments, pickup, cash totals and receipt
+  numbering.
 - `python manage.py check`, migrations and the test suite pass.
 - A smoke run confirms login, dashboard, POS checkout, pickup and public
   tracking against PostgreSQL.

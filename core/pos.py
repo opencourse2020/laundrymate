@@ -17,13 +17,15 @@ from .models import (
     CouleurPersonnalisee,
     Paiement,
     Prestation,
+    Remise,
     Tarif,
 )
-from .services import get_open_cash_session, money
+from .services import calculate_remise_montant, get_open_cash_session, money
 
 POS_CART_KEY = "pos_cart"
 POS_CLIENT_KEY = "pos_client_id"
-POS_REMISE_KEY = "pos_remise"
+POS_REMISE_ID_KEY = "pos_remise_id"
+POS_EXTRA_REMISE_KEY = "pos_extra_remise"
 
 
 def get_cart(session) -> list[dict]:
@@ -57,7 +59,13 @@ def clear_selected_client(session) -> None:
 
 
 def clear_pos_session(session) -> None:
-    for key in (POS_CART_KEY, POS_CLIENT_KEY, POS_REMISE_KEY):
+    for key in (
+        POS_CART_KEY,
+        POS_CLIENT_KEY,
+        POS_REMISE_ID_KEY,
+        POS_EXTRA_REMISE_KEY,
+        "pos_remise",
+    ):
         session.pop(key, None)
     session.modified = True
 
@@ -154,8 +162,27 @@ def add_configured_line(
     return line
 
 
-def get_remise(session, subtotal: Decimal | None = None) -> Decimal:
-    value = money(session.get(POS_REMISE_KEY, 0) or 0)
+def get_selected_remise(session) -> Remise | None:
+    remise_id = session.get(POS_REMISE_ID_KEY)
+    if not remise_id:
+        return None
+    remise = Remise.objects.filter(pk=remise_id).first()
+    if remise is None:
+        session.pop(POS_REMISE_ID_KEY, None)
+        session.modified = True
+    return remise
+
+
+def set_selected_remise(session, remise: Remise | None) -> None:
+    if remise:
+        session[POS_REMISE_ID_KEY] = remise.pk
+    else:
+        session.pop(POS_REMISE_ID_KEY, None)
+    session.modified = True
+
+
+def get_extra_remise(session, subtotal: Decimal | None = None) -> Decimal:
+    value = money(session.get(POS_EXTRA_REMISE_KEY, 0) or 0)
     if value < 0:
         value = Decimal("0.00")
     if subtotal is not None and value > subtotal:
@@ -163,11 +190,11 @@ def get_remise(session, subtotal: Decimal | None = None) -> Decimal:
     return value
 
 
-def set_remise(session, value) -> Decimal:
+def set_extra_remise(session, value) -> Decimal:
     value = money(value or 0)
     if value < 0:
-        raise ValidationError("La remise ne peut pas être négative.")
-    session[POS_REMISE_KEY] = str(value)
+        raise ValidationError("L'extra-remise ne peut pas être négative.")
+    session[POS_EXTRA_REMISE_KEY] = str(value)
     session.modified = True
     return value
 
@@ -250,8 +277,13 @@ def cart_context(session) -> dict:
         save_cart(session, cleaned_cart)
 
     subtotal = subtotal.quantize(Decimal("0.01"))
-    remise = get_remise(session, subtotal)
-    total = (subtotal - remise).quantize(Decimal("0.01"))
+    remise = get_selected_remise(session)
+    remise_montant = (
+        calculate_remise_montant(subtotal, remise.pourcentage) if remise else Decimal("0.00")
+    )
+    remise_base = (subtotal - remise_montant).quantize(Decimal("0.01"))
+    extra_remise = get_extra_remise(session, remise_base)
+    total = (remise_base - extra_remise).quantize(Decimal("0.01"))
     custom_colors = list(CouleurPersonnalisee.objects.all())
     return {
         "lines": lines,
@@ -259,12 +291,16 @@ def cart_context(session) -> dict:
         "line_count": sum(line["quantite"] for line in lines),
         "subtotal": subtotal,
         "remise": remise,
+        "remise_montant": remise_montant,
+        "remise_base": remise_base,
+        "extra_remise": extra_remise,
         "total": total,
         "client": get_selected_client(session),
         "cart_article_ids": {line["article"].pk for line in lines},
         "standard_colors": STANDARD_COLORS,
         "custom_colors": custom_colors,
         "genre_choices": CommandeLigne.Genre.choices,
+        "remises": list(Remise.objects.all()),
         "prestations": list(Prestation.objects.all()),
     }
 
@@ -272,11 +308,11 @@ def cart_context(session) -> dict:
 def checkout_initial(session, cart_ctx: dict | None = None) -> dict:
     now = timezone.localtime()
     initial_date = now.date() + timedelta(days=2)
-    remise = cart_ctx["remise"] if cart_ctx else get_remise(session)
+    extra_remise = cart_ctx["extra_remise"] if cart_ctx else get_extra_remise(session)
     return {
         "retrait_date": initial_date.isoformat(),
         "retrait_heure": "18:00",
-        "remise": remise,
+        "extra_remise": extra_remise,
         "payment_amount": 0,
         "payment_mode": Paiement.Mode.ESPECES,
     }

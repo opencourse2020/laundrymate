@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
@@ -24,6 +24,7 @@ from .models import (
     Paiement,
     Prestation,
     RecuCarnet,
+    Remise,
     Tarif,
 )
 
@@ -38,6 +39,20 @@ def money(value) -> Decimal:
         return Decimal(str(value)).quantize(MONEY)
     except (InvalidOperation, TypeError, ValueError) as exc:
         raise ValidationError("Montant invalide.") from exc
+
+
+def calculate_remise_montant(subtotal, pourcentage) -> Decimal:
+    try:
+        percentage = Decimal(str(pourcentage or 0))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValidationError("Pourcentage de remise invalide.") from exc
+    if percentage <= 0:
+        return ZERO
+    if percentage > Decimal("100"):
+        raise ValidationError("Le pourcentage de remise ne peut pas dépasser 100 %.")
+    return (Decimal(subtotal) * percentage / Decimal("100")).quantize(
+        MONEY, rounding=ROUND_HALF_UP
+    )
 
 
 def audit(action: str, cible: str = "", details: dict | None = None, user=None) -> None:
@@ -207,7 +222,8 @@ def create_order(
     date_retrait_prevue: datetime,
     urgence: bool = False,
     notes: str = "",
-    remise=0,
+    remise: Remise | None = None,
+    extra_remise=0,
     payment_amount=0,
     payment_mode: str = Paiement.Mode.ESPECES,
     user=None,
@@ -219,12 +235,20 @@ def create_order(
 
     resolved = _resolve_cart_lines(cart_lines)
     subtotal = sum((line["prix"] * line["quantite"] for line in resolved), ZERO)
-    remise = money(remise or 0)
-    if remise < 0:
-        raise ValidationError("La remise ne peut pas être négative.")
-    if remise > subtotal:
-        raise ValidationError("La remise dépasse le sous-total du panier.")
-    total = (subtotal - remise).quantize(MONEY)
+    if remise is not None and not getattr(remise, "pk", None):
+        raise ValidationError("La remise choisie est invalide.")
+    remise_montant = (
+        calculate_remise_montant(subtotal, remise.pourcentage)
+        if remise is not None
+        else ZERO
+    )
+    sous_total_apres_remise = (subtotal - remise_montant).quantize(MONEY)
+    extra_remise = money(extra_remise or 0)
+    if extra_remise < 0:
+        raise ValidationError("L'extra-remise ne peut pas être négative.")
+    if extra_remise > sous_total_apres_remise:
+        raise ValidationError("L'extra-remise dépasse le sous-total après remise.")
+    total = (sous_total_apres_remise - extra_remise).quantize(MONEY)
     payment_amount = money(payment_amount or 0)
     if payment_amount < 0:
         raise ValidationError("Le montant du paiement ne peut pas être négatif.")
@@ -249,6 +273,10 @@ def create_order(
                     urgence=bool(urgence),
                     notes=(notes or "").strip(),
                     remise=remise,
+                    remise_nom=remise.nom if remise else "",
+                    remise_pourcentage=remise.pourcentage if remise else Decimal("0.00"),
+                    remise_montant=remise_montant,
+                    extra_remise=extra_remise,
                     montant_total=total,
                     statut=Commande.Statut.RECU,
                 )
@@ -283,6 +311,9 @@ def create_order(
             "total": str(total),
             "lignes": len(resolved),
             "affichage": affichage,
+            "remise": remise.nom if remise else "",
+            "remise_montant": str(remise_montant),
+            "extra_remise": str(extra_remise),
         },
         user,
     )

@@ -16,9 +16,17 @@ from ..forms import (
     OptionForm,
     PrestationForm,
     PriceCellForm,
+    RemiseForm,
     save_uploaded_image,
 )
-from ..models import Article, ArticleOption, CouleurPersonnalisee, Prestation, Tarif
+from ..models import (
+    Article,
+    ArticleOption,
+    CouleurPersonnalisee,
+    Prestation,
+    Remise,
+    Tarif,
+)
 
 
 def _matrix_rows(prestations=None):
@@ -48,7 +56,7 @@ def _matrix_rows(prestations=None):
 
 def catalog_view(request):
     tab = request.GET.get("tab", "tarifs")
-    if tab not in {"tarifs", "articles", "prestations", "couleurs"}:
+    if tab not in {"tarifs", "articles", "prestations", "couleurs", "remises"}:
         tab = "tarifs"
     prestations = list(Prestation.objects.all())
     context = {
@@ -56,9 +64,11 @@ def catalog_view(request):
         "prestations": prestations,
         "prestation_form": PrestationForm(),
         "color_form": ColorForm(),
+        "remise_form": RemiseForm(),
         "article_count": Article.objects.count(),
         "prestation_count": len(prestations),
         "color_count": CouleurPersonnalisee.objects.count(),
+        "remise_count": Remise.objects.count(),
     }
     if tab == "tarifs":
         context.update(
@@ -72,8 +82,10 @@ def catalog_view(request):
     elif tab == "prestations":
         context["prestations"] = prestations
         context["prestation_rows"] = prestations
-    else:
+    elif tab == "couleurs":
         context["colors"] = list(CouleurPersonnalisee.objects.all())
+    else:
+        context["remises"] = list(Remise.objects.all())
     return render(request, "catalog/index.html", context)
 
 
@@ -333,6 +345,32 @@ def color_delete(request, pk):
     color.delete()
     messages.success(request, "Couleur supprimée.")
     return redirect("/catalog/?tab=couleurs")
+
+
+def remise_create(request):
+    if request.method != "POST":
+        raise Http404
+    form = RemiseForm(request.POST)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Remise ajoutée.")
+    else:
+        errors = form.errors.get("nom") or form.errors.get("pourcentage")
+        messages.error(
+            request,
+            f"Remise invalide : {errors[0]}" if errors else "Remise invalide.",
+        )
+    return redirect("/catalog/?tab=remises")
+
+
+def remise_delete(request, pk):
+    if request.method != "POST":
+        raise Http404
+    remise = get_object_or_404(Remise, pk=pk)
+    name = remise.nom
+    remise.delete()
+    messages.success(request, f"Remise « {name} » supprimée.")
+    return redirect("/catalog/?tab=remises")
 
 
 def catalog_export_csv(request):

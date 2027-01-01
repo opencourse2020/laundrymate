@@ -43,8 +43,14 @@
   {% endfor %}
   <div class="ticket-dashed"></div>
   <div class="ticket-row"><span>Sous-total</span><span>{{ order|sous_total|money }}</span></div>
-  {% if order.remise %}
-    <div class="ticket-row"><span>Remise</span><span>-{{ order.remise|money }}</span></div>
+  {% if order.remise_montant %}
+    <div class="ticket-row">
+      <span>Remise{% if order.remise_nom %} · {{ order.remise_nom }}{% endif %} ({{ order.remise_pourcentage|floatformat:"-2" }}%)</span>
+      <span>-{{ order.remise_montant|money }}</span>
+    </div>
+  {% endif %}
+  {% if order.extra_remise %}
+    <div class="ticket-row"><span>Extra-Remise</span><span>-{{ order.extra_remise|money }}</span></div>
   {% endif %}
   <div class="ticket-total"><span>TOTAL</span><span>{{ order.montant_total|money }}</span></div>
   <div class="ticket-row"><span>Payé</span><span>{{ order.montant_paye|money }}</span></div>

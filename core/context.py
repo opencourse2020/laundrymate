@@ -6,7 +6,7 @@ from .models import Commande
 POS_VIEW_NAMES = {"pos", "pos_client_search", "pos_client_select", "pos_client_clear",
                   "pos_client_walkin", "pos_client_create", "pos_cart_add", "pos_line_update",
                   "pos_line_remove", "pos_cart_clear", "pos_cart_discount", "pos_checkout",
-                  "pos_article_choose", "pos_article_add",
+                  "pos_cart_remise", "pos_article_choose", "pos_article_add",
                   "pickup", "pickup_results", "pickup_detail", "pickup_confirm"}
 ORDERS_VIEW_NAMES = {"orders", "order_detail", "order_advance_line", "order_mark_ready",
                      "order_cancel", "order_add_payment"}
@@ -15,7 +15,8 @@ CASH_VIEW_NAMES = {"cash", "cash_open", "cash_expense", "cash_close", "receipt_c
                    "receipt_activate"}
 CATALOG_VIEW_NAMES = {"catalog", "catalog_price_cell", "article_create", "article_edit",
                       "article_delete", "prestation_create", "prestation_delete",
-                      "color_create", "color_delete", "catalog_export_csv", "catalog_print"}
+                      "color_create", "color_delete", "remise_create", "remise_delete",
+                      "catalog_export_csv", "catalog_print"}
 
 
 def app_shell(request):

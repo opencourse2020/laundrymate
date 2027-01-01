@@ -22,7 +22,7 @@ def money(value):
     formatted = number_format(
         amount, decimal_pos=2, use_l10n=True, force_grouping=True
     )
-    return f"{formatted} MAD"
+    return f"{formatted} DH"
 
 
 @register.filter
@@ -37,7 +37,7 @@ def minus_money(value):
 @register.filter
 def sous_total(order):
     try:
-        return order.montant_total + order.remise
+        return order.sous_total
     except (AttributeError, TypeError):
         return 0
 

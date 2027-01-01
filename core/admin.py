@@ -13,6 +13,7 @@ from .models import (
     Paiement,
     Prestation,
     RecuCarnet,
+    Remise,
     Tarif,
 )
 
@@ -47,6 +48,12 @@ class TarifAdmin(admin.ModelAdmin):
     list_display = ("article", "prestation", "prix")
     list_filter = ("prestation",)
     search_fields = ("article__nom", "prestation__nom")
+
+
+@admin.register(Remise)
+class RemiseAdmin(admin.ModelAdmin):
+    list_display = ("nom", "pourcentage", "description")
+    search_fields = ("nom", "description")
 
 
 class CommandeLigneInline(admin.TabularInline):

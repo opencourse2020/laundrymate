@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from django.core.validators import MaxValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -112,6 +112,30 @@ class Tarif(models.Model):
         return f"{self.article} · {self.prestation} — {self.prix}"
 
 
+class Remise(models.Model):
+    nom = models.CharField("nom", max_length=80, unique=True)
+    description = models.CharField("description", max_length=255, blank=True)
+    pourcentage = models.DecimalField(
+        "pourcentage",
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100"))],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nom"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(pourcentage__gt=0, pourcentage__lte=100),
+                name="remise_pourcentage_valide",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nom} ({self.pourcentage}%)"
+
+
 class Commande(models.Model):
     class Statut(models.TextChoices):
         RECU = "recu", "Reçu"
@@ -139,7 +163,24 @@ class Commande(models.Model):
     statut = models.CharField("statut", max_length=20, choices=Statut.choices, default=Statut.RECU)
     urgence = models.BooleanField("urgent", default=False)
     notes = models.TextField("notes", blank=True)
-    remise = models.DecimalField("remise", max_digits=10, decimal_places=2, default=0)
+    remise = models.ForeignKey(
+        "Remise",
+        verbose_name="remise",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commandes",
+    )
+    remise_nom = models.CharField("libellé remise", max_length=80, blank=True)
+    remise_pourcentage = models.DecimalField(
+        "pourcentage remise", max_digits=5, decimal_places=2, default=0
+    )
+    remise_montant = models.DecimalField(
+        "montant remise", max_digits=10, decimal_places=2, default=0
+    )
+    extra_remise = models.DecimalField(
+        "extra-remise", max_digits=10, decimal_places=2, default=0
+    )
     montant_total = models.DecimalField("montant total", max_digits=10, decimal_places=2, default=0)
     montant_paye = models.DecimalField("montant payé", max_digits=10, decimal_places=2, default=0)
 
@@ -151,7 +192,18 @@ class Commande(models.Model):
             models.Index(fields=["date_retrait_prevue"]),
         ]
         constraints = [
-            models.CheckConstraint(condition=models.Q(remise__gte=0), name="commande_remise_positive"),
+            models.CheckConstraint(
+                condition=models.Q(extra_remise__gte=0),
+                name="commande_extra_remise_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(remise_pourcentage__gte=0, remise_pourcentage__lte=100),
+                name="commande_remise_pourcentage_valide",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(remise_montant__gte=0),
+                name="commande_remise_montant_positive",
+            ),
             models.CheckConstraint(
                 condition=models.Q(montant_total__gte=0), name="commande_total_positif"
             ),
@@ -177,6 +229,10 @@ class Commande(models.Model):
     @property
     def reste_a_payer(self):
         return max(self.montant_total - self.montant_paye, 0)
+
+    @property
+    def sous_total(self):
+        return self.montant_total + self.extra_remise + self.remise_montant
 
     @property
     def est_retire(self) -> bool:

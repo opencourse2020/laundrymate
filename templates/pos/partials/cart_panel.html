@@ -138,16 +138,45 @@
         <span>Sous-total</span>
         <span>{{ subtotal|money }}</span>
       </div>
+      {% if remises %}
+        <form class="discount-picker"
+              aria-label="Remise"
+              hx-post="{% url 'pos_cart_remise' %}"
+              hx-trigger="change"
+              hx-target="#cart-panel"
+              hx-swap="innerHTML">
+          <div class="discount-options">
+            <label>
+              <input class="discount-radio" type="radio" name="remise_id" value=""
+                     {% if not remise %}checked{% endif %}>
+              <span class="discount-choice">Aucune</span>
+            </label>
+            {% for item in remises %}
+              <label>
+                <input class="discount-radio" type="radio" name="remise_id" value="{{ item.pk }}"
+                       {% if remise and remise.pk == item.pk %}checked{% endif %}>
+                <span class="discount-choice">{{ item.nom }} · {{ item.pourcentage|floatformat:"-2" }}%</span>
+              </label>
+            {% endfor %}
+          </div>
+        </form>
+      {% endif %}
+      {% if remise %}
+        <div class="total-row discount-row">
+          <span>Remise{% if remise.nom %} · {{ remise.nom }}{% endif %} ({{ remise.pourcentage|floatformat:"-2" }}%)</span>
+          <span>-{{ remise_montant|money }}</span>
+        </div>
+      {% endif %}
       <div class="total-row">
-        <span>Remise</span>
-        <input type="number" id="pos-remise" name="remise" form="pos-checkout-form"
-               value="{{ remise|stringformat:'.2f' }}" min="0" step="0.01"
+        <span>Extra-Remise</span>
+        <input type="number" id="pos-extra-remise" name="extra_remise" form="pos-checkout-form"
+               value="{{ extra_remise|stringformat:'.2f' }}" min="0" step="0.01"
                class="form-control form-control-sm"
                hx-post="{% url 'pos_cart_discount' %}"
                hx-trigger="change"
                hx-target="#cart-panel"
                hx-swap="innerHTML"
-               aria-label="Remise">
+               aria-label="Extra-Remise">
       </div>
       <div class="total-row grand">
         <span>Total</span>
