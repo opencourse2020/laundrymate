@@ -1796,12 +1796,14 @@ textarea {
   .article-options-form .color-grid {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
+
 }
 
 @media (max-width: 575.98px) {
   .genre-choice-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
 }
 
 @media (pointer: coarse) {
@@ -1873,16 +1875,38 @@ textarea {
 }
 
 .article-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 7px;
+  --article-columns: 6;
+  --article-gap: 9px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: center;
+  gap: var(--article-gap);
+}
+
+@media (max-width: 767.98px) {
+  .article-grid {
+    --article-columns: 4;
+    --article-gap: 8px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .article-grid {
+    --article-columns: 3;
+    --article-gap: 7px;
+  }
 }
 
 .article-tile {
   position: relative;
   display: flex;
+  flex: 0 0 calc(
+    (100% - (var(--article-columns) - 1) * var(--article-gap)) /
+      var(--article-columns)
+  );
   flex-direction: column;
-  width: 100%;
+  width: auto;
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
@@ -1907,7 +1931,7 @@ textarea {
 .article-tile .thumb {
   position: relative;
   display: flex;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 4 / 5;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -1935,7 +1959,7 @@ textarea {
   overflow: hidden;
   padding: 5px 5px 6px;
   color: #334155;
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   font-weight: 600;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -4126,10 +4150,6 @@ textarea {
   .pos-grid.pos-pickup-grid .pos-panel:last-child {
     order: 2;
     min-height: 400px;
-  }
-
-  .article-grid {
-    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   }
 
   .pos-mode-bar {
